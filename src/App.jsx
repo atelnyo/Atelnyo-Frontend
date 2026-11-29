@@ -1012,8 +1012,19 @@ function App() {
   const { isDark, setMode: setThemeMode, fontSize, setFontSize } = useTheme();
 
   // ─── WebMCP: Register tools for AI agents (lazy-loaded 116KB) ──
+  // initWebMCP() itself bails when navigator.modelContext is missing, but
+  // the import ran unconditionally: every visitor downloaded and parsed
+  // 12.7 kB gzip (116 kB raw) of tools no shipping browser can call.
+  // Ask the browser first, then warm the chunk during idle.
   useEffect(() => {
-    import('./services/webmcp').then(m => m.initWebMCP()).catch(() => {});
+    if (typeof navigator === 'undefined' || !navigator.modelContext) return undefined;
+    const warm = () => { import('./services/webmcp').then(m => m.initWebMCP()).catch(() => {}); };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(warm, { timeout: 4000 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const id = setTimeout(warm, 2000);
+    return () => clearTimeout(id);
   }, []);
 
   // ─── User Activity: track page visits for chatbot context ────
