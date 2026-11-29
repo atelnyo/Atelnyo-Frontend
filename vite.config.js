@@ -36,6 +36,23 @@ export default defineConfig({
     // see. Fail loudly instead — scripts/run_vite.sh and dev-up.sh
     // already reap :3000 before spawning.
     strictPort: true,
+    // ─── Preview hosts (Cloud Shell / Gitpod / Codespaces) ───────────
+    // The browser reaches the dev server through an HTTPS proxy such as
+    // https://3000-<id>.cloudshell.dev, so the Host header is that
+    // hostname, not localhost. Vite 6 answers any hostname it does not
+    // know with 403 "Blocked request. This host is not allowed" — for
+    // EVERY request, /src/main.jsx included. The HTML still paints its
+    // static boot skeleton, so the page looked frozen with React never
+    // mounting and no error that pointed at the real cause. Local dev is
+    // unchanged: the two loopback names stay explicitly allowed.
+    allowedHosts: [
+      'localhost',
+      '127.0.0.1',
+      '.cloudshell.dev',
+      '.github.dev',
+      '.gitpod.io',
+      '.gitpod.dev',
+    ],
     hmr: codespaceHost
       ? { host: codespaceHost, clientPort: 443, protocol: 'wss', path: '/__vite_hmr' }
       : true,
