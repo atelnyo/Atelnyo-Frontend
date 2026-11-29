@@ -989,6 +989,13 @@ export function Explore({
   // cached snapshot.
   const cacheFreshAtMountRef = useRef(false);
   const mountUserIdRef = useRef(user?.id || null);
+  // Market the snapshot was written under. The cache key is per user only,
+  // so switching market must fall through to a network fetch instead of
+  // painting another market's catalogue from the snapshot.
+  const mountMarketRef = useRef(market || '');
+  // True when the restored snapshot also carries the recommended rails, so
+  // their fetch can be skipped without leaving the rail's skeleton up.
+  const snapshotHasRecommendedRef = useRef(false);
   // True while the UI is painting a snapshot read from localStorage.
   // The cache-write effect must NOT persist that snapshot back: re-writing
   // it would give stale prices / unpublished rows a brand-new 30-min TTL.
@@ -1003,6 +1010,8 @@ export function Explore({
     // is_active=False in the snapshot until a fresh cycle overwrites it).
     const cached = applyPublicVisibility(rawCached);
     cacheFreshAtMountRef.current = isFresh && Boolean(rawCached && rawCached._courses);
+    snapshotHasRecommendedRef.current = isFresh && Array.isArray(rawCached?._recommendedMusic);
+    mountMarketRef.current = market || '';
     if (cached && cached._courses) {
       restoredSnapshotRef.current = true;
       // One-shot restore of the localStorage snapshot for instant
@@ -1125,6 +1134,15 @@ export function Explore({
     // the network call and release the spinner. Login/logout mid-session
     // falls through — the mount-time user no longer matches, so the new
     // identity fetches its own personalized data.
+    if (
+      snapshotHasRecommendedRef.current
+      && (user?.id || null) === mountUserIdRef.current
+      && recommendedReload === 0
+    ) {
+      // The restore effect already cleared the rail spinner for this
+      // snapshot; nothing to paint and nothing to fetch.
+      return undefined;
+    }
     let cancelled = false;
     // Async fetch: the synchronous first-statement setState is the same
     // intentional pattern the rest of the codebase uses (see
@@ -1176,6 +1194,26 @@ export function Explore({
 
   useEffect(() => {
     const mySeq = ++seqRef.current;
+
+    // ─── Second-visit zero-request gate ───────────────────────────
+    // The restore effect above already painted every section from a fresh
+    // (< 30 min) snapshot written by this same user, so re-running the
+    // nine catalogue requests buys nothing — and each one costs a request
+    // unit against the database's monthly quota. Anything that changes the
+    // slice being shown (search, filter, market, or a mid-session login)
+    // falls through and fetches normally. `restoredSnapshotRef` stays true,
+    // which also keeps the cache-write effect from refreshing the TTL of a
+    // snapshot that was never re-validated.
+    const gateApplies = restoredSnapshotRef.current
+      && cacheFreshAtMountRef.current
+      && (user?.id || null) === mountUserIdRef.current
+      && (market || '') === (mountMarketRef.current || '')
+      && debouncedSearch.trim() === ''
+      && filter === 'all';
+    if (gateApplies) {
+      return undefined;
+    }
+
     // The UI is no longer serving the localStorage snapshot: a fetch
     // cycle is about to run, so allow its result to replace the cache.
     restoredSnapshotRef.current = false;
