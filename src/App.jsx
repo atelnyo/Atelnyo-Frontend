@@ -1799,7 +1799,20 @@ function App() {
     return () => { alive = false; };
   }, [activeTab]);
 
+  // ─── Course catalogue ───────────────────────────────────────────
+  // The Store funnel never renders the course feed, and this catalogue
+  // query is the heaviest request a cold page load makes. Loading it on
+  // /store bought nothing and spent the database's request units (TiDB
+  // bills per RU, and an exhausted quota denies every new connection),
+  // so the first NON-Store route loads it instead — the feed is still
+  // ready by the time the shopper leaves the Store.
+  const catalogueLocation = useLocation();
+  const inStoreFunnel = /(^|\/)store(\/|$)/.test(catalogueLocation.pathname || '');
+  const coursesLoadedRef = useRef(false);
+
   useEffect(() => {
+    if (coursesLoadedRef.current || inStoreFunnel) return undefined;
+    coursesLoadedRef.current = true;
     // Async fetch: synchronous first-statement setState resets the
     // skeleton before the network request — same intentional pattern
     // as CheckoutModal.jsx / DepositModal.jsx.
@@ -1831,7 +1844,7 @@ function App() {
         showToast('Erè nan koneksyon ak sèvè a: ' + (err.response?.statusText || err.message), 'exclamation-triangle');
       })
       .finally(() => setIsLoadingCourses(false));
-  }, []);
+  }, [inStoreFunnel]);
 
   const handleSearch = (query) => {
     const filtered = courses.filter(course => 
