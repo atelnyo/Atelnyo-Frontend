@@ -37,6 +37,7 @@ import {
   isSupported,
 } from 'firebase/messaging';
 import api from './api';
+import { getPublicConfig } from './publicConfig';
 
 // ─── Firebase config (from Vite env vars → DB fallback) ─────────
 // Build-time: Vite replaces import.meta.env.VITE_FIREBASE_* with the
@@ -75,7 +76,7 @@ async function _loadFirebaseConfigFromDB() {
     return;
   }
   try {
-    const { data } = await api.get('config/public/');
+    const data = await getPublicConfig();
     if (data?.firebase_api_key) {
       FIREBASE_CONFIG = {
         apiKey: data.firebase_api_key || FIREBASE_CONFIG.apiKey,

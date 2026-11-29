@@ -4,7 +4,8 @@
  * Modal for changing the authenticated user's password.
  */
 import React, { useState, useCallback, useEffect } from 'react';
-import api, { broadcastLogout, authService } from '../../../services/api';
+import { broadcastLogout, authService } from '../../../services/api';
+import { getPublicConfig } from '../../../services/publicConfig';
 import { executeRecaptcha, getRecaptchaV3Key, cacheRecaptchaKeys } from '../../../services/recaptcha';
 import { StudioModal, FormField, LoadingOverlay } from './shared';
 import styles from './modals.module.css';
@@ -27,10 +28,10 @@ export default function PasswordChangeModal({ onClose, lang, showToast }) {
   useEffect(() => {
     if (getRecaptchaV3Key()) return undefined;
     let cancelled = false;
-    api.get('config/public/')
-      .then((res) => {
+    getPublicConfig()
+      .then((payload) => {
         if (cancelled) return;
-        const siteKey = (res?.data?.recaptcha_site_key || '').trim();
+        const siteKey = (payload?.recaptcha_site_key || '').trim();
         if (siteKey) cacheRecaptchaKeys({ siteKey });
       })
       .catch(() => { /* best-effort */ });

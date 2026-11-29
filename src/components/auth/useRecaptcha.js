@@ -39,11 +39,11 @@ export default function useRecaptcha({ mode }) {
   useEffect(() => {
     if (recaptchaV3Key && recaptchaV2Key) return undefined;
     let cancelled = false;
-    import('../../services/api').then(({ default: api }) => {
-      api.get('config/public/')
-        .then((res) => {
+    import('../../services/publicConfig').then(({ getPublicConfig }) => {
+      getPublicConfig()
+        .then((payload) => {
           if (cancelled) return;
-          const data = res?.data || {};
+          const data = payload || {};
           const runtimeV3 = (data.recaptcha_site_key || '').trim();
           const runtimeV2 = (data.recaptcha_v2_site_key || '').trim();
           if (runtimeV3) setRecaptchaV3Key((prev) => prev || runtimeV3);

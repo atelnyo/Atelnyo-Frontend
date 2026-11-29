@@ -37,11 +37,11 @@ export default function useGoogleAuth({ lang, onLoginSuccess, showToast, isLoadi
   useEffect(() => {
     if (embeddedWebView || googleClientId) return undefined;
     let cancelled = false;
-    import('../../services/api').then(({ default: api }) => {
-      api.get('config/public/')
-        .then((res) => {
+    import('../../services/publicConfig').then(({ getPublicConfig }) => {
+      getPublicConfig()
+        .then((data) => {
           if (cancelled) return;
-          const runtimeId = (res?.data?.google_client_id || '').trim();
+          const runtimeId = (data?.google_client_id || '').trim();
           if (runtimeId) {
             setGoogleClientId((prev) => prev || runtimeId);
             try { localStorage.setItem('atelnyo_google_client_id', runtimeId); } catch { /* */ }

@@ -22,7 +22,7 @@
  * guarded by a document-level flag so it survives remounts.
  */
 import { useEffect } from 'react';
-import api from '../../services/api';
+import { getPublicConfig } from '../../services/publicConfig';
 
 const INJECTED_FLAG = 'data-atelnyo-head-codes';
 
@@ -112,10 +112,10 @@ export default function HeadInjector() {
     if (document.documentElement.hasAttribute(INJECTED_FLAG)) return;
     let cancelled = false;
 
-    api.get('config/public/')
-      .then((resp) => {
+    getPublicConfig()
+      .then((payload) => {
         if (cancelled) return;
-        const d = resp?.data || {};
+        const d = payload || {};
         ensureMeta('facebook-domain-verification', d.facebook_domain_verification);
         ensureMeta('google-site-verification', d.google_site_verification);
         injectAnalytics(d.google_analytics_id);

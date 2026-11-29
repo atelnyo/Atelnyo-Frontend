@@ -39,6 +39,25 @@ const WARM_ROUTES = [
   { name: 'help', load: () => import('../components/HelpPage') },
 ];
 
+// The Store is a self-contained funnel: a shopper on /store browses the
+// listing and opens a product — they never enter the Studio, Wallet or
+// Settings sheets on that visit. Warming those there only competes for
+// bandwidth with the product images and API calls they ARE waiting on
+// (CreatorStudio alone is ~279 kB gzip, i.e. seconds on a slow phone).
+// Store pages warm their own two chunks instead.
+const STORE_WARM_ROUTES = [
+  { name: 'store-product', load: () => import('../store/StoreProductPage') },
+  { name: 'store-cart', load: () => import('../store/StoreCartPage') },
+];
+
+function isStorePath() {
+  try {
+    return /^\/store(\/|$)/.test(window.location.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function connectionAllowsWarmup() {
   try {
     const conn = navigator.connection;
@@ -71,10 +90,12 @@ export function warmRouteChunks() {
   if (typeof window === 'undefined' || !connectionAllowsWarmup()) {return;}
 
   const run = () => {
+    // Store pages only warm store chunks (see STORE_WARM_ROUTES).
+    const routes = isStorePath() ? STORE_WARM_ROUTES : WARM_ROUTES;
     // Warm sequentially: chunk N+1 only starts after chunk N resolves,
     // so warmup never hogs bandwidth while the user is mid-navigation.
     const next = (i) => {
-      if (i >= WARM_ROUTES.length) {return;}
+      if (i >= routes.length) {return;}
       scheduleIdle(() => {
         if (document.hidden) {
           // Tab hidden → stop burning bandwidth; retry when visible.
@@ -87,7 +108,7 @@ export function warmRouteChunks() {
           document.addEventListener('visibilitychange', onVisible);
           return;
         }
-        WARM_ROUTES[i].load().then(() => next(i + 1)).catch(() => {});
+        routes[i].load().then(() => next(i + 1)).catch(() => {});
       }, 4000);
     };
     next(0);
