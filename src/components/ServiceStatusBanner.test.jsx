@@ -11,6 +11,7 @@ import {
   reset,
   clearMaintenance,
   noteFailure,
+  declareOutage,
   SERVICE_HEALTH_EVENT,
   FAILURE_THRESHOLD,
 } from '../services/serviceHealth';
@@ -73,6 +74,18 @@ describe('ServiceStatusBanner', () => {
       screen.getByRole('button', { name: /dismiss/i }).click();
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('names the database when the server declares a DB outage', () => {
+    render(<ServiceStatusBanner lang="ht" onRetry={() => {}} />);
+    act(() => {
+      declareOutage({ code: 'db_quota_exhausted', retryAfterSeconds: 600 });
+    });
+    // Not the generic "not responding" line — the cause is known.
+    expect(screen.getByText(/pa disponib pou kounye a/i)).toBeInTheDocument();
+    expect(screen.getByText(/bazdone/i)).toBeInTheDocument();
+    expect(screen.queryByText(/pa reponn kounye a/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /eseye/i })).toBeInTheDocument();
   });
 
   it('calls the provided retry handler', () => {

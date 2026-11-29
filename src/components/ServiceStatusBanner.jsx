@@ -36,6 +36,18 @@ const COPY = {
     fr: 'Nous réessayons automatiquement. Certaines pages peuvent sembler vides — rien n’est perdu.',
     es: 'Estamos reintentando automáticamente. Algunas páginas pueden verse vacías — no se pierde nada.',
   },
+  dbTitle: {
+    ht: 'Sèvis la pa disponib pou kounye a',
+    en: 'The service is unavailable right now',
+    fr: 'Le service est indisponible pour le moment',
+    es: 'El servicio no está disponible en este momento',
+  },
+  dbBody: {
+    ht: 'Yon pwoblèm tanporè sou bazdone a anpeche nou trete demann ou. Pa gen anyen ki pèdi — eseye ankò nan kèk minit.',
+    en: 'A temporary database problem is keeping us from handling your request. Nothing is lost — try again in a few minutes.',
+    fr: 'Un problème temporaire de base de données nous empêche de traiter votre demande. Rien n’est perdu — réessayez dans quelques minutes.',
+    es: 'Un problema temporal de la base de datos nos impide atender tu solicitud. No se pierde nada — vuelve a intentarlo en unos minutos.',
+  },
   retry: {
     ht: 'Eseye ankò',
     en: 'Try again',
@@ -59,12 +71,19 @@ const COPY = {
 export default function ServiceStatusBanner({ lang = 'en', onRetry }) {
   const [down, setDown] = useState(() => snapshot().down);
   const [maintenance, setMaintenance] = useState(() => snapshot().maintenance);
+  const [outage, setOutage] = useState(() => snapshot().outage);
 
   useEffect(() => {
     const onHealth = (event) => {
-      setDown(!!event?.detail?.down);
-      if (!event?.detail?.down && !event?.detail?.maintenance) setMaintenance(null);
-      if (event?.detail?.maintenance !== undefined) setMaintenance(event.detail.maintenance);
+      const detail = event?.detail || {};
+      setDown(!!detail.down);
+      // `outage` is only present in events that know about it (declared by
+      // the server, or the recovery event) — a plain failure count must
+      // not wipe the reason that is already on screen.
+      if (detail.outage !== undefined) setOutage(detail.outage);
+      else if (!detail.down) setOutage(null);
+      if (!detail.down && !detail.maintenance) setMaintenance(null);
+      if (detail.maintenance !== undefined) setMaintenance(detail.maintenance);
     };
     const onMaintenance = (event) => setMaintenance(event?.detail || { scope: 'read_only' });
 
@@ -74,6 +93,7 @@ export default function ServiceStatusBanner({ lang = 'en', onRetry }) {
     const current = snapshot();
     setDown(current.down);
     setMaintenance(current.maintenance);
+    setOutage(current.outage);
 
     return () => {
       window.removeEventListener(SERVICE_HEALTH_EVENT, onHealth);
@@ -93,6 +113,10 @@ export default function ServiceStatusBanner({ lang = 'en', onRetry }) {
   if (!down && !maintenance) return null;
 
   const isDown = down;
+  // The database declared itself unavailable — say "database" instead of
+  // the generic "not responding", so a multi-minute outage doesn't read
+  // like the user's own connection problem.
+  const dbOutage = outage?.code === 'db_quota_exhausted' || outage?.code === 'database_error';
   const background = isDown ? '#451a1a' : '#3b2f10';
   const border = isDown ? '#b91c1c' : '#b45309';
 
@@ -122,8 +146,12 @@ export default function ServiceStatusBanner({ lang = 'en', onRetry }) {
       <div style={{ flex: '1 1 260px', minWidth: 0 }}>
         {isDown ? (
           <>
-            <strong style={{ display: 'block' }}>{t2(lang, COPY.downTitle)}</strong>
-            <span style={{ opacity: 0.85 }}>{t2(lang, COPY.downBody)}</span>
+            <strong style={{ display: 'block' }}>
+              {t2(lang, dbOutage ? COPY.dbTitle : COPY.downTitle)}
+            </strong>
+            <span style={{ opacity: 0.85 }}>
+              {t2(lang, dbOutage ? COPY.dbBody : COPY.downBody)}
+            </span>
           </>
         ) : (
           <span>{t2(lang, COPY.maintenance)}</span>

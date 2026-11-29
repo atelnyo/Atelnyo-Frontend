@@ -27,6 +27,7 @@ let failureTimes = [];
 let downSince = 0;
 let probeStartedAt = 0;
 let maintenance = null;
+let outage = null;
 
 function dispatch(detail) {
   if (typeof window === 'undefined') return;
@@ -64,6 +65,25 @@ export function isDown(now = Date.now()) {
   return true;
 }
 
+/**
+ * Open the breaker immediately when the SERVER says it is unavailable.
+ *
+ * A 503 that carries a stable code (`db_quota_exhausted`, database_error)
+ * is a declaration, not a guess: every read will fail the same way. Waiting
+ * for FAILURE_THRESHOLD more rejections would only make the banner late and
+ * send traffic into an outage that already announced itself.
+ *
+ * `retryAfterSeconds` is informational (the banner can say "in a moment");
+ * the breaker still probes every WINDOW_MS, because a provider quota or a
+ * restart can clear long before the advertised delay.
+ */
+export function declareOutage({ code = 'unavailable', retryAfterSeconds = 0, now = Date.now() } = {}) {
+  outage = { code, retryAfterSeconds, since: now };
+  downSince = now;
+  probeStartedAt = 0;
+  dispatch({ down: true, since: now, outage });
+}
+
 /** Record a failed request. Returns the resulting down state. */
 export function noteFailure(err, now = Date.now()) {
   if (isIgnorableFailure(err)) return isDown(now);
@@ -85,11 +105,12 @@ export function noteFailure(err, now = Date.now()) {
 
 /** Record a successful request; closes the breaker if it was open. */
 export function noteSuccess() {
-  const wasDown = !!downSince || probeStartedAt > 0;
+  const wasDown = !!downSince || probeStartedAt > 0 || !!outage;
   failureTimes = [];
   downSince = 0;
   probeStartedAt = 0;
-  if (wasDown) dispatch({ down: false });
+  outage = null;
+  if (wasDown) dispatch({ down: false, outage: null });
 }
 
 /** Forget everything (manual "try again"). */
@@ -97,6 +118,7 @@ export function reset() {
   failureTimes = [];
   downSince = 0;
   probeStartedAt = 0;
+  outage = null;
 }
 
 export function setMaintenance(scope = 'read_only') {
@@ -115,5 +137,6 @@ export function snapshot(now = Date.now()) {
     down: isDown(now),
     recentFailures: failureTimes.length,
     maintenance,
+    outage,
   };
 }

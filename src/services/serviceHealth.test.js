@@ -3,6 +3,7 @@ import {
   isDown,
   noteFailure,
   noteSuccess,
+  declareOutage,
   reset,
   isIgnorableFailure,
   snapshot,
@@ -72,6 +73,30 @@ describe('serviceHealth', () => {
     expect(isDown(1100)).toBe(false);
     expect(spy.mock.calls.at(-1)[0].detail.down).toBe(false);
     window.removeEventListener(SERVICE_HEALTH_EVENT, spy);
+  });
+
+  it('opens immediately when the server declares an outage', () => {
+    const spy = vi.fn();
+    window.addEventListener(SERVICE_HEALTH_EVENT, spy);
+
+    // No prior failures at all — a 503 with a code is a declaration.
+    declareOutage({ code: 'db_quota_exhausted', retryAfterSeconds: 600, now: 5000 });
+
+    expect(isDown(5001)).toBe(true);
+    expect(snapshot(5001).outage).toEqual({
+      code: 'db_quota_exhausted',
+      retryAfterSeconds: 600,
+      since: 5000,
+    });
+    expect(spy.mock.calls.at(-1)[0].detail.outage.code).toBe('db_quota_exhausted');
+    window.removeEventListener(SERVICE_HEALTH_EVENT, spy);
+  });
+
+  it('forgets the declared reason on the first success', () => {
+    declareOutage({ code: 'database_error', now: 5000 });
+    noteSuccess();
+    expect(snapshot().outage).toBe(null);
+    expect(isDown()).toBe(false);
   });
 
   it('tracks maintenance separately from outages', () => {

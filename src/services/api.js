@@ -94,7 +94,7 @@ const api = axios.create({
 import { diag } from './requestDiagnostics';
 import { parseApiError, createCorrelationId as createCorrId } from '../utils/errors';
 import { observability, EventType, createCorrelationId } from '../utils/observability';
-import { isDown, noteFailure, noteSuccess } from './serviceHealth';
+import { declareOutage, isDown, noteFailure, noteSuccess } from './serviceHealth';
 
 const _inflightMap = new Map();
 
@@ -416,6 +416,20 @@ api.interceptors.response.use(
     const refresh = localStorage.getItem('refresh_token');
     const isTimeoutError = error.code === 'ECONNABORTED' || /timeout|timed out/i.test(error.message || '');
     const correlationId = original?.metadata?.correlationId;
+
+    // A 503 that names its cause is the SERVER declaring an outage: the
+    // database guard sends `code: db_quota_exhausted` (TiDB quota spent) and
+    // the DRF handler `detail: database_error`. Open the breaker right away —
+    // waiting for the failure threshold would add latency to every read while
+    // the banner stayed hidden, and the server already told us it is down.
+    const declaredCode = error.response?.data?.code
+      || (error.response?.data?.detail === 'database_error' ? 'database_error' : '');
+    if (status === 503 && declaredCode) {
+      declareOutage({
+        code: declaredCode,
+        retryAfterSeconds: Number(error.response?.headers?.['retry-after']) || 0,
+      });
+    }
 
     // Feed the outage breaker (ignores 401/404/429/cancelled requests).
     noteFailure(error);
