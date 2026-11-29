@@ -11,6 +11,7 @@
     "build": "vite build && cp worker/worker.js dist/_worker.js",
     "preview": "vite preview",
     "test:worker": "node scripts/test-worker-edge.mjs",
+    "test:sw": "node scripts/test-sw-cache.mjs",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "lint": "eslint src/",

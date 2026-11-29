@@ -18,7 +18,13 @@
 // handled independently in index.html (with a dev-mode guard).
 //
 // Caching strategies:
-//   • App shell (HTML, JS chunks, CSS) — Cache-first
+//   • App shell (HTML navigation) — Network-first, cached copy as the
+//     offline fallback. This is deliberate: index.html names the hashed
+//     JS/CSS of ONE build, so a cache-first shell keeps pointing at
+//     chunks the next deploy deleted → white screen / ChunkLoadError
+//     reload loop. A returning online user must always get the current
+//     shell; only an offline user falls back to the cached one.
+//   • Hashed static assets (JS chunks, CSS) — Cache-first
 //   • CDN fonts/icons — Stale-while-revalidate
 //   • Content images — Network-first with cache fallback
 //   • API responses — Pass through
@@ -31,12 +37,17 @@
 // Cache names use the ``atelnyo-`` prefix (Atelnyo brand migration). The
 // activate handler below also purges legacy ``devrose-*`` caches so the
 // controlled migration happens once, in place, without breaking offline.
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const APP_SHELL = `atelnyo-app-${CACHE_VERSION}`;
 const STATIC_ASSETS = `atelnyo-static-${CACHE_VERSION}`;
 const COURSE_IMAGES = `atelnyo-images-${CACHE_VERSION}`;
 
 const PRECACHE_URLS = ['/', '/index.html', '/offline.html'];
+
+// How long a navigation may wait for fresh HTML before the cached shell
+// is served instead. Long enough for a slow mobile round trip, short
+// enough that a dead network still paints instantly from cache.
+const NETWORK_TIMEOUT_MS = 4000;
 
 const CDN_ORIGINS = ['cdnjs.cloudflare.com','unsplash.com','via.placeholder.com','ui-avatars.com'];
 const API_PATHS = ['/api/', '/ws/', '/dapi/'];
@@ -63,6 +74,59 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim())
   );
 });
+
+// ─── App shell strategy ──────────────────────────────────────────
+// Network-first for documents, with two guard rails:
+//   1. only a successful (2xx/3xx) response may replace the cached shell,
+//      so an outage page or a 404 from the host is never pinned for the
+//      next visit;
+//   2. after NETWORK_TIMEOUT_MS the cached shell is returned while the
+//      request keeps running, so a slow/hung connection never blocks paint.
+function offlineFallback(cache, request) {
+  // Deep links (/store, /academy/…) are normally answered by the host with
+  // index.html, so the cached ROOT shell is the right offline answer for
+  // them — the app then boots and renders from its own caches. The static
+  // offline page is only for a first visit that has no shell at all.
+  return cache.match(request)
+    .then((exact) => exact || cache.match('/'))
+    .then((shell) => shell || cache.match('/offline.html'))
+    .then((page) => page || new Response(
+      '<!doctype html><meta charset="utf-8"><title>Offline</title>' +
+      '<p style="font-family:sans-serif;padding:24px">You are offline. Reconnect and reload.</p>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+    ));
+}
+
+function networkFirstDocument(request) {
+  return caches.open(APP_SHELL).then((cache) =>
+    cache.match(request).then((cached) => {
+      const TIMEOUT = Symbol('timeout');
+      const network = fetch(request).then((response) => {
+        // A host/proxy error page (5xx, 404) is NOT the app: never cache it
+        // and never show it when a working shell is available.
+        if (!response || !response.ok) return null;
+        // Serve before the body is read, but cache a copy of it. A storage
+        // failure must never fail the navigation.
+        cache.put(request, response.clone()).catch(() => {});
+        return response;
+      }).catch(() => null);
+      const timeout = new Promise((resolve) => setTimeout(() => resolve(TIMEOUT), NETWORK_TIMEOUT_MS));
+
+      return Promise.race([network, timeout]).then((result) => {
+        if (result === TIMEOUT) {
+          // Slow network: paint from cache now, keep the request going.
+          if (cached) return cached;
+          // Nothing cached for this URL — wait for the request we already
+          // started rather than firing a second one.
+          return network.then((late) => late || offlineFallback(cache, request));
+        }
+        if (result) return result;
+        if (cached) return cached;
+        return offlineFallback(cache, request);
+      });
+    })
+  );
+}
 
 // ─── Fetch ───────────────────────────────────────────────────────
 self.addEventListener('fetch', (event) => {
@@ -114,19 +178,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell (HTML navigation) — cache-first, network fallback
+  // App shell (HTML navigation) — network-first, cache as offline fallback
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
-    event.respondWith(
-      caches.open(APP_SHELL).then((cache) =>
-        cache.match(request).then((cached) => {
-          const fetched = fetch(request).then((response) => {
-            if (response.ok) cache.put(request, response.clone());
-            return response;
-          }).catch(() => cached || caches.match('/offline.html'));
-          return cached || fetched;
-        })
-      )
-    );
+    event.respondWith(networkFirstDocument(request));
     return;
   }
 
