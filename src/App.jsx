@@ -212,9 +212,10 @@ import LegacyProductRedirect from './store/LegacyProductRedirect';
 // LocaleContext = the resolved AtelyonaContext {language, country,
 // market, tag, isLocalized} consumed by switchers + UI.
 import { parseLocaleCountry, switchLocale, buildLocaleUrl } from './utils/localeUrl';
-import { MARKETS, MARKET_OPTIONS, SUPPORTED_LANGUAGES, buildLocaleTag, DEFAULT_LANGUAGE, DEFAULT_MARKET } from './config/markets';
+import { resolveInitialLanguage } from './utils/initialLanguage';
+import { isInlineEsLoaded, loadInlineEs } from './utils/inlineI18n';
+import { MARKETS, MARKET_OPTIONS, buildLocaleTag, DEFAULT_LANGUAGE, DEFAULT_MARKET } from './config/markets';
 import { locationCache } from './services/location/locationCache';
-import { getSupportedBrowserLanguage } from './services/location/localeService';
 import { TIMEZONE_TO_COUNTRY } from './services/location/timezoneService';
 // webmcp.js (116KB) is lazy-loaded — only needed for AI agent tools
 import LocaleProvider from './context/LocaleContext';
@@ -365,6 +366,8 @@ import { SHEETS, legacyProfileTarget } from './routes/sheets';
 import EmailVerificationRoute from './routes/EmailVerificationRoute';
 import { translations } from './data/translations';
 import { storeProductPath } from './store/routing';
+import { rememberProduct } from './store/productCache';
+import { prefetchProductRoute } from './store/prefetchProductRoute';
 import api, { courseService, communitiesService, authService, sessionService, progressService, favoriteService, activityFeedService, proposalService, languagePreferenceService, clearTokenPair, broadcastLogout, API_URL } from './services/api';
 import { useAuthStore } from './store/useAuthStore';
 import permissionManager from './pwa/permissions/PermissionManager';
@@ -972,37 +975,10 @@ function App() {
   //
   // Language preference priority: explicit locale URL, saved manual
   // choice, then the browser's ordered supported language list.
-  const [lang, setLang] = useState(() => {
-    const p = parseLocaleCountry(
-      typeof window !== 'undefined' ? window.location.pathname : '',
-    );
-    if (p.valid) return p.language;
-    const stored = localStorage.getItem('atelnyo_lang');
-    const savedLanguage = normalizeSupportedLanguage(stored);
-    if (savedLanguage) {
-      // Normalize the stored preference value in place (e.g. 'ES' -> 'es').
-      if (savedLanguage !== stored) {
-        try { localStorage.setItem('atelnyo_lang', savedLanguage); } catch (_) {}
-      }
-      return savedLanguage;
-    }
-    if (stored) {
-      try { localStorage.removeItem('atelnyo_lang'); } catch (_) {}
-    }
-    // Browser language is the first-visit preference signal. Country
-    // detection is intentionally not used to select UI language.
-    // navigator.languages gives the user's OS/browser language instantly.
-    // The FULL ordered list is walked against the platform's supported
-    // languages (markets-data.json) so an OS set to an unsupported
-    // language (de-DE) still matches a supported preference (fr-FR).
-    // Like GitHub: auto-detect on first visit, but never persist — the
-    // user's explicit choice (via the switcher) always wins on reload.
-    const browserLang = getSupportedBrowserLanguage(SUPPORTED_LANGUAGES);
-    if (browserLang) {
-      return browserLang;
-    }
-    return DEFAULT_LANGUAGE;
-  });
+  // Resolved by resolveInitialLanguage() so main.jsx can pre-fetch the
+  // Spanish inline dictionary with the EXACT same priority order before
+  // the first paint (URL → saved choice → browser languages → default).
+  const [lang, setLang] = useState(resolveInitialLanguage);
   // Market (country context) — mirrors lang: URL wins, then the stored
   // preference. Persisted by the market switcher; empty = not chosen.
   const [market, setMarket] = useState(() => {
@@ -1376,9 +1352,7 @@ function App() {
     setCheckoutState({ type, meta: { ...meta, price } });
   };
 
-  const handleLangChange = (requestedLang) => {
-    const newLang = normalizeSupportedLanguage(requestedLang);
-    if (!newLang) return;
+  const applyLanguageChange = (newLang) => {
     setLang(newLang);
     localStorage.setItem('atelnyo_lang', newLang);
     if (user) {
@@ -1398,6 +1372,18 @@ function App() {
       }
     }
     showToast(translations[newLang].lang_changed || 'Language changed', 'language');
+  };
+
+  const handleLangChange = (requestedLang) => {
+    const newLang = normalizeSupportedLanguage(requestedLang);
+    if (!newLang) return;
+    // Switching INTO Spanish needs the on-demand inline dictionary.
+    // Await it first so the Spanish UI never flashes English inline copy.
+    if (newLang === 'es' && !isInlineEsLoaded()) {
+      loadInlineEs().then(() => applyLanguageChange(newLang));
+      return;
+    }
+    applyLanguageChange(newLang);
   };
 
   // ─── Market/country switcher (spec §23) ───────────────────────────
@@ -2134,8 +2120,20 @@ function App() {
 
   // Product cards in Explore/HomeFeed belong to the one public Store detail.
   // Rows without a slug/id (older cached payloads) fall back to the catalog.
+  // The card's own payload rides along in router state: the Store page then
+  // paints the product immediately and revalidates in the background, instead
+  // of leaving a blank hero while GET /marketplace/products/<id>/ answers
+  // (10-30s when the API is under load). Warming the lazy chunk first means
+  // the click also skips the StoreProductPage download.
   const openStoreProduct = (product) => {
-    navigateRR(storeProductPath(product) || '/store');
+    const path = storeProductPath(product);
+    if (!path) {
+      navigateRR('/store');
+      return;
+    }
+    prefetchProductRoute();
+    rememberProduct(product);
+    navigateRR(path, { state: { storeProduct: product } });
   };
 
   // Routing / View Logic

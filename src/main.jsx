@@ -42,7 +42,8 @@ import './styles/accessibility.css'
 import { ThemeProvider } from './context/ThemeContext.jsx'
 
 import { androidBridge } from './services/androidBridge'
-import { inlineText } from './utils/inlineI18n';
+import { inlineText, loadInlineEs } from './utils/inlineI18n';
+import { resolveInitialLanguage } from './utils/initialLanguage';
 
 // ─── Global AppErrorBoundary ────────────────────────────────────────
 // Without this, ANY uncaught render error anywhere in <App /> (a
@@ -136,7 +137,17 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   import('./services/updateEngine').then(m => m.init()).catch(() => {})
 }
 
-sentryReady.finally(() => {
+// ─── Spanish inline copy (244 KB source / ~73 KB gzip, used by ~250
+// components) is NOT part of the critical bundle. Fetch it before the
+// first paint only when the resolved interface language is Spanish, so
+// the first frame is already Spanish while ht/en/fr visitors never
+// download the chunk. Uses the same resolver as App.jsx's `lang`
+// state, so the decision can never disagree with what gets rendered.
+const inlineI18nReady = resolveInitialLanguage() === 'es'
+  ? loadInlineEs()
+  : Promise.resolve();
+
+Promise.all([sentryReady, inlineI18nReady]).finally(() => {
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <HelmetProvider>

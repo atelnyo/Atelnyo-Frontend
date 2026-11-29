@@ -30,6 +30,7 @@ import useSafeNavigate from '../hooks/useSafeNavigate';
 import api, { courseService, savedMusicService, savedTalentsService, savedItemService, recommendedService, interactionService, contentFeedbackService, communitiesService, jobService, portfolioService, marketplaceService, eventsService, spotlightService, businessSpotlightService, searchService, categoryService } from '../services/api';
 import SEOHead, { webSiteSchema } from './shared/SEOHead';
 import { buildContentUrl } from '../utils/contentUrl';
+import { prefetchProductRoute } from '../store/prefetchProductRoute';
 
 // ─── Phase 1: Import modular card components ─────────────────────────────
 import {
@@ -916,6 +917,22 @@ export function Explore({
     interactionTimerRef.current = setTimeout(flushInteractions, 2000);
   }, [flushInteractions]);
   useEffect(() => () => { flushInteractions(); }, [flushInteractions]);
+
+  // Warm the Store product route while Explore is on screen. A phone has no
+  // hover phase, and navigate() runs inside startTransition: React keeps the
+  // PREVIOUS screen mounted until the lazy chunk resolves, so a product click
+  // on a cold cache looked like it did nothing for 10-30 seconds. Idle-time
+  // warm-up makes the click commit immediately.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const warm = () => { prefetchProductRoute(); };
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(warm);
+      return () => window.cancelIdleCallback?.(handle);
+    }
+    const timer = window.setTimeout(warm, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Phase 37 — "Pa enterese" (not interested) on recommended rail cards.
   // Logs the negative signal IMMEDIATELY (flush, not the 2s batch) so

@@ -8,6 +8,8 @@ import ContentFeedbackMenu from '../../../components/shared/ContentFeedbackMenu'
 import CardOpenButton from './CardOpenButton';
 import SaveCountChip from './SaveCountChip';
 import TrendingVelocity from './TrendingVelocity';
+import { prefetchProduct } from '../../../store/productCache';
+import { prefetchProductRoute } from '../../../store/prefetchProductRoute';
 
 /** Inline SVG fallback — bèl ilistrasyon lè pa gen imaj oswa imaj kase */
 function ProductFallback({ title }) {
@@ -119,8 +121,20 @@ export default function ProductCard({ product, t, onOpen, onOpenCheckout, showTo
     onOpen?.(product);
   }
 
+  // Hover/touch = intent to open: warm the lazy Store product chunk and the
+  // product request while the shopper is still deciding, so the click renders
+  // from cache instead of waiting on the network.
+  function warmOpen() {
+    prefetchProductRoute();
+    prefetchProduct(product.slug || product.id);
+  }
+
   return (
-    <div className="explore-card explore-card-product explore-card--overlay">
+    <div
+      className="explore-card explore-card-product explore-card--overlay"
+      onMouseEnter={warmOpen}
+      onTouchStart={warmOpen}
+    >
       <CardOpenButton label={product.title} onClick={handleOpen} />
       <div className="explore-card-image-wrap">
         {hasImage && !imgFailed ? (

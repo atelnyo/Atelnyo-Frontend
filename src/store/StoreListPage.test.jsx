@@ -16,6 +16,7 @@ vi.mock('./storeService', () => ({
 }));
 
 import StoreListPage from './StoreListPage';
+import { clearCatalog } from './catalogCache';
 import { clearRecentlyViewed, loadRecentlyViewed, recordRecentlyViewed } from './recentlyViewed';
 
 const renderAt = (path) =>
@@ -35,6 +36,9 @@ describe('StoreListPage', () => {
     listCategories.mockReset();
     listProducts.mockReset();
     clearRecentlyViewed();
+    // The listing cache is module-level: without this, a snapshot written by
+    // one test is replayed in the next (same query key) and masks a failure.
+    clearCatalog();
   });
 
   it('shows recently viewed products on the store home and clears them', async () => {

@@ -5,6 +5,7 @@ import SEOHead from '../components/shared/SEOHead';
 import ProductCard from './ProductCard';
 import { clearRecentlyViewed, loadRecentlyViewed } from './recentlyViewed';
 import { prefetchProductRoute } from './prefetchProductRoute';
+import { readCatalog, rememberCatalog } from './catalogCache';
 
 const SORT_OPTIONS = [
   { value: '', label: 'Default' },
@@ -85,13 +86,36 @@ export default function StoreListPage() {
   // Products are keyed by their inputs so a stale result is never shown.
   const [retryTick, setRetryTick] = useState(0);
   const requestKey = `${q}|${catStatus}|${catId ?? ''}|${kind}|${ordering}|${page}|${retryTick}`;
+  // Snapshot key: the same query must hit the same cache entry across a
+  // retry, so retryTick stays out of it.
+  const catalogKey = `${categorySlug}|${q}|${catId ?? ''}|${kind}|${ordering}|${page}`;
   const [products, setProducts] = useState({ key: '', status: 'loading', items: [], count: null, hasNext: false });
 
   useEffect(() => {
-    if (catStatus === 'loading' || catStatus === 'missing') {
+    // Only a /store/categories/<slug> URL actually needs the category id.
+    // Waiting for the category list before asking for products put a second
+    // round-trip in front of the main listing, which doubled the time to
+    // first product whenever the API was slow.
+    if (categorySlug && (catStatus === 'loading' || catStatus === 'missing')) {
       return undefined;
     }
     let cancelled = false;
+    // Paint the last snapshot for this query immediately, then revalidate.
+    // Coming back from a product or re-applying a filter therefore shows the
+    // products at once instead of the skeleton grid again.
+    const cached = readCatalog(catalogKey);
+    if (cached) {
+      // Hydrating from cache on mount is the point of the snapshot; it
+      // replaces a skeleton with real rows in the same commit.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setProducts({
+        key: requestKey,
+        status: cached.items.length ? 'ready' : 'empty',
+        items: cached.items,
+        count: cached.count,
+        hasNext: cached.hasNext,
+      });
+    }
     const query = {};
     if (q) {
       query.q = q;
@@ -115,23 +139,32 @@ export default function StoreListPage() {
           return;
         }
         const items = Array.isArray(data) ? data : data?.results || [];
-        setProducts({
-          key: requestKey,
-          status: items.length ? 'ready' : 'empty',
+        const snapshot = {
           items,
           count: typeof data?.count === 'number' ? data.count : null,
           hasNext: Boolean(data?.next),
+        };
+        rememberCatalog(catalogKey, snapshot);
+        setProducts({
+          key: requestKey,
+          status: items.length ? 'ready' : 'empty',
+          ...snapshot,
         });
       })
       .catch(() => {
         if (!cancelled) {
+          // A transient failure must not replace products we can already
+          // show from the snapshot; the retry button still re-fetches.
+          if (cached) {
+            return;
+          }
           setProducts({ key: requestKey, status: 'error', items: [], count: null, hasNext: false });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [q, catStatus, catId, kind, ordering, page, retryTick, requestKey]);
+  }, [q, categorySlug, catStatus, catId, kind, ordering, page, retryTick, requestKey, catalogKey]);
 
   const updateParams = (changes) => {
     const next = new URLSearchParams(params);

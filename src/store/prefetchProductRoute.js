@@ -18,7 +18,13 @@ function isSlowConnection() {
 export function prefetchProductRoute() {
   if (isSlowConnection()) return Promise.resolve(null);
   if (!chunkPromise) {
-    chunkPromise = import('./StoreProductPage').catch(() => {
+    // The product page mounts INSIDE the lazy StoreLayout, so warming only
+    // the page still leaves the navigation waiting on the layout chunk (and
+    // its 31 KB store.css) before anything can paint.
+    chunkPromise = Promise.all([
+      import('./StoreProductPage'),
+      import('./StoreLayout'),
+    ]).catch(() => {
       // A failed warm-up must never break the listing; the real click will
       // retry the import through the route loader.
       chunkPromise = null;

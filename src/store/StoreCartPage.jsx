@@ -744,11 +744,32 @@ export default function StoreCartPage() {
               ['first_name', 'First name'], ['last_name', 'Last name'],
               ['email', 'Email'], ['phone', 'Phone number'],
               ['address1', 'Address line 1'], ['address2', 'Apartment, suite, etc. (optional)'],
-              ['city', 'City'], ['region', 'State / Province / Region'], ['zip', 'Postal / ZIP code'],
+              // Country comes before the state/province so switching it clears
+              // the region *before* the shopper picks one, not after.
+              ['city', 'City'], ['country', 'Country'],
+              ['region', 'State / Province / Region'], ['zip', 'Postal / ZIP code'],
             ].map(([name, label]) => (
               <label key={name} className="store-shipping-address__field">
                 <span className="store-shipping-address__label">{label}{!label.includes('optional') && <span style={{ color: '#dc2626', marginLeft: '4px' }}>*</span>}</span>
-                {name === 'region' ? (
+                {name === 'country' ? (
+                  <select
+                    name="country"
+                    autoComplete="country"
+                    value={shippingAddress.country}
+                    onChange={onShippingAddressChange}
+                    required
+                  >
+                    {/* Server-driven: only countries active in the backend
+                        printify_shipping_policy are listed (US/CA/AU by
+                        default; EU/UK/NO stay disabled because Printify adds
+                        VAT to the invoice for non-EU providers unless the
+                        merchant has a VAT ID). The live Printify quote is the
+                        final check. */}
+                    {destinations.map((country) => (
+                      <option key={country.code} value={country.code}>{country.name} ({country.code})</option>
+                    ))}
+                  </select>
+                ) : name === 'region' ? (
                   <select
                     name="region"
                     autoComplete="address-level1"
@@ -782,20 +803,6 @@ export default function StoreCartPage() {
                 {shippingFieldErrors[name] && <span style={{ fontSize: '0.75rem', color: '#dc2626' }}>Required</span>}
               </label>
             ))}
-            <label className="store-shipping-address__field store-shipping-address__field--full">
-              <span className="store-shipping-address__label">Country</span>
-              <select name="country" autoComplete="country" value={shippingAddress.country}
-                onChange={onShippingAddressChange} required>
-                {/* Server-driven: only countries active in the backend
-                    printify_shipping_policy are listed (US/CA/AU by default;
-                    EU/UK/NO stay disabled because Printify adds VAT to the
-                    invoice for non-EU providers unless the merchant has a
-                    VAT ID). The live Printify quote is the final check. */}
-                {destinations.map((country) => (
-                  <option key={country.code} value={country.code}>{country.name} ({country.code})</option>
-                ))}
-              </select>
-            </label>
           </div>
           <button type="button" className="store-btn store-shipping-address__submit" onClick={onQuoteShipping} disabled={shippingBusy}>
             {shippingBusy ? 'Checking shipping…' : 'Calculate shipping options'}

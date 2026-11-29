@@ -23,9 +23,12 @@ const ADDRESS_FIELDS = [
   ['address1', 'Address line 1'],
   ['address2', 'Apartment, suite, etc. (optional)'],
   ['city', 'City'],
+  // Country before the state/province: the region list is built from it, so
+  // asking for it first avoids picking a province that a later country change
+  // silently clears.
+  ['country', 'Country (2-letter code)'],
   ['region', 'State / Province / Region'],
   ['zip', 'Postal / ZIP code'],
-  ['country', 'Country (2-letter code)'],
 ];
 const ADDRESS_FIELD_STYLE = {
   width: '100%',
