@@ -3844,6 +3844,13 @@ function App() {
           <Route path="cart" element={<StoreCartPage />} />
           <Route path="claim" element={<StoreClaimPage />} />
           <Route path="favorites" element={<StoreFavoritesPage />} />
+          {/* Bare section URLs carry no slug to render, so they used to fall
+              through to StoreNotFound ("Page not found"). Send them to the
+              listing instead — the real pages are products/:slug,
+              categories/:categorySlug and sellers/:username. */}
+          <Route path="products" element={<Navigate to="/store" replace />} />
+          <Route path="categories" element={<Navigate to="/store" replace />} />
+          <Route path="sellers" element={<Navigate to="/store" replace />} />
           <Route path="*" element={<StoreNotFound />} />
         </Route>
         <Route path="/portfolio/:id" element={
