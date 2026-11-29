@@ -47,6 +47,7 @@ import {
   getMentorSkillGaps,
 } from '../services/deie';
 import { inlineText } from '../utils/inlineI18n';
+import { hostnameOf } from '../utils/safeUrl';
 
 // ─── Chat Themes ────────────────────────────────────────────────
 const THEMES = {
@@ -581,7 +582,7 @@ function LinkPreview({ url }) {
     <a href={url} target="_blank" rel="noopener noreferrer" className="chat-link-preview">
       {meta.image && <img src={meta.image} alt="" className="chat-link-preview-img" />}
       <div className="chat-link-preview-body">
-        <div className="chat-link-preview-domain">{new URL(url).hostname}</div>
+        <div className="chat-link-preview-domain">{hostnameOf(url)}</div>
         <div className="chat-link-preview-title">{meta.title || url}</div>
         {meta.description && <div className="chat-link-preview-desc">{meta.description.substring(0, 120)}</div>}
       </div>

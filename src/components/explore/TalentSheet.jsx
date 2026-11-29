@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useState, useCallback } from 'react';
 import useSafeNavigate from '../../hooks/useSafeNavigate';
+import { hostnameOf } from '../../utils/safeUrl';
 import { Navigate, useLocation } from 'react-router-dom';
 import { translations } from '../../data/translations';
 import { recentService, savedTalentsService, savedItemService, creatorProfileService, talentService } from '../../services/api';
@@ -629,7 +630,7 @@ export function TalentSheet({ lang = 'en', showToast, user, contentId }) {
                         {t.explore_visit_website || 'Visit website'}
                       </span>
                       <span style={{ fontSize: '0.8rem', color: 'var(--cd-text-secondary, #64748b)' }}>
-                        {new URL(talent.contact_url).hostname}
+                        {hostnameOf(talent.contact_url)}
                       </span>
                     </div>
                     <i className="fas fa-external-link-alt" style={{ fontSize: '0.85rem', color: 'var(--cd-text-secondary, #64748b)' }} aria-hidden="true" />

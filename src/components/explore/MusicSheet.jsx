@@ -8,6 +8,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import useSafeNavigate from '../../hooks/useSafeNavigate';
+import { hostnameOf } from '../../utils/safeUrl';
 import { Navigate, useLocation } from 'react-router-dom';
 import api, { musicService, recentService, savedMusicService, savedItemService } from '../../services/api';
 import SaveHeartButton from '../SaveHeartButton';
@@ -527,7 +528,7 @@ export function MusicSheet({ lang = 'en', showToast, user, contentId, track: ini
                       {t.explore_open_external || 'Open external'}
                     </span>
                     <span style={{ fontSize: '0.8rem', color: 'var(--cd-text-secondary, #64748b)' }}>
-                      {new URL(external).hostname}
+                      {hostnameOf(external)}
                     </span>
                   </div>
                   <i className="fas fa-chevron-right" style={{ fontSize: '0.85rem', color: 'var(--cd-text-secondary, #64748b)' }} aria-hidden="true" />
