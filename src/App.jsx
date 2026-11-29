@@ -33,6 +33,7 @@ import { useTheme } from './context/ThemeContext';
 import Header from './components/Header';
 import SearchBar from './components/SearchBar';
 import HeadInjector from './components/shared/HeadInjector';
+import ServiceStatusBanner from './components/ServiceStatusBanner';
 // Route-level components — lazy-loaded to shrink the main bundle.
 // These are only rendered when their route is active, so deferring
 // the import until navigation saves ~200-300 kB from the initial paint.
@@ -2488,6 +2489,7 @@ function App() {
     <LocaleProvider pathname={rrLocation.pathname} detected={detectedGeo} userLanguage={lang} userMarket={market}>
     <div className="App">
       <SkipNavigation lang={lang} />
+      <ServiceStatusBanner lang={lang} />
       <NoindexRoute />
       {/* Injects admin-configured head codes (verification meta, analytics,
           pixel, custom HTML/scripts) from /api/config/public/. */}

@@ -94,6 +94,7 @@ const api = axios.create({
 import { diag } from './requestDiagnostics';
 import { parseApiError, createCorrelationId as createCorrId } from '../utils/errors';
 import { observability, EventType, createCorrelationId } from '../utils/observability';
+import { isDown, noteFailure, noteSuccess } from './serviceHealth';
 
 const _inflightMap = new Map();
 
@@ -277,6 +278,9 @@ export async function retryGet(url, params, { retries = RETRY_MAX } = {}) {
       return await api.get(url, { params });
     } catch (err) {
       lastErr = err;
+      // The breaker already decided the API is gone — retrying only adds
+      // 45 s of waiting per attempt.
+      if (err?.isServiceUnavailable) throw err;
       if (!_isRetryable(err) || i === retries) throw err;
       const delay = _retryDelay(i);
       diag.retryAttempt(url, i + 1, delay);
@@ -332,6 +336,21 @@ function pickAuthHeader() {
 }
 
 api.interceptors.request.use((config) => {
+  // During an outage, reads fail fast instead of each waiting out the
+  // full timeout. Calls that must always reach the server (login, health
+  // probes, explicit retries) pass `skipServiceBreaker: true`.
+  const method = String(config.method || 'get').toLowerCase();
+  const isRead = method === 'get' || method === 'head';
+  if (isRead && !config.skipServiceBreaker && isDown()) {
+    const outage = new Error('The service is not responding right now.');
+    outage.name = 'ServiceUnavailableError';
+    outage.code = 'SERVICE_UNAVAILABLE';
+    outage.isServiceUnavailable = true;
+    outage.retryable = true;
+    outage.userMessage = 'The service is temporarily unavailable. Please try again in a moment.';
+    return Promise.reject(outage);
+  }
+
   const token = pickAuthHeader();
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
@@ -350,6 +369,8 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => {
+    // Any 2xx proves the API is back — closes the outage breaker.
+    noteSuccess();
     // X-Maintenance header (set by MaintenanceModeMiddleware on
     // every read pass-through) signals a read_only maintenance
     // window. We dispatch a window event so the existing
@@ -395,6 +416,9 @@ api.interceptors.response.use(
     const refresh = localStorage.getItem('refresh_token');
     const isTimeoutError = error.code === 'ECONNABORTED' || /timeout|timed out/i.test(error.message || '');
     const correlationId = original?.metadata?.correlationId;
+
+    // Feed the outage breaker (ignores 401/404/429/cancelled requests).
+    noteFailure(error);
 
     // Phase 12: Log request failure with correlation ID
     const duration = Date.now() - (original?.metadata?.startTime || Date.now());
