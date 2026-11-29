@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { isStoreOnly } from '../services/platformMode';
 import { Link, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { cartCount, loadCart } from './cart';
@@ -95,7 +96,18 @@ export default function StoreLayout() {
             {user && (
               <li><Link to="/account" onClick={() => setMenuOpen(false)}>My orders</Link></li>
             )}
-            <li><Link to="/" onClick={() => setMenuOpen(false)}>Back to Atelnyo</Link></li>
+            {/* Store-only mode: "/" redirects here, so "Back to Atelnyo"
+                would be a dead loop. Staff get the panel they need to turn
+                the switch back off; everyone else gets the status page. */}
+            {isStoreOnly() ? (
+              (user?.is_staff || user?.is_superuser) ? (
+                <li><Link to="/sheet/admin" onClick={() => setMenuOpen(false)}>Admin panel</Link></li>
+              ) : (
+                <li><Link to="/global" onClick={() => setMenuOpen(false)}>Platform status</Link></li>
+              )
+            ) : (
+              <li><Link to="/" onClick={() => setMenuOpen(false)}>Back to Atelnyo</Link></li>
+            )}
             <li>
               <Link to={user ? '/account' : '/store/login'} onClick={() => setMenuOpen(false)}>
                 {user ? 'Account' : 'Sign in'}

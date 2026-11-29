@@ -20,10 +20,15 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminPlatformConfigService } from '../../services/api';
+import { loadPlatformMode } from '../../services/platformMode';
 import { inlineText } from '../../utils/inlineI18n';
 
 // ─── Human labels for known config keys (EN + HT) ─────────────────────
 const KEY_LABELS = {
+  // Platform access (Store-only launch switch)
+  platform_mode:        { en: 'Platform access mode',        ht: 'Mòd aksè platfòm' },
+  reopen_target:        { en: 'Public reopening date',       ht: 'Dat reouvèti piblik' },
+  store_only_allow_studio: { en: 'Keep Studio open in Store-only mode', ht: 'Kenbe Studio louvri nan mòd Store sèlman' },
   // Payments
   paypal_client_id:     { en: 'PayPal Client ID',            ht: 'PayPal ID Kliyan' },
   paypal_client_secret: { en: 'PayPal Client Secret',        ht: 'PayPal Sekrè Kliyan' },
@@ -81,8 +86,26 @@ const MULTILINE_KEYS = new Set(['custom_head_html', 'printify_shipping_policy'])
 // sandbox, so a typo looked like a working live store.
 const PAYPAL_MODES = ['sandbox', 'live'];
 
+// Store-only launch switch. ``full`` is the platform as it always was;
+// ``store_only`` closes every module except the Store (see
+// api.middleware.StoreOnlyModeMiddleware for the exact route lists).
+const PLATFORM_MODES = [
+  { value: 'full', icon: 'fa-layer-group', en: 'Full platform', ht: 'Platfòm konplè' },
+  { value: 'store_only', icon: 'fa-store', en: 'Store only', ht: 'Store sèlman' },
+];
+
 // ─── Grouped sections shown in the panel ──────────────────────────────
 const CONFIG_GROUPS = [
+  {
+    key: 'platform',
+    icon: 'fa-power-off',
+    title: { en: 'Platform access', ht: 'Aksè platfòm' },
+    desc: {
+      en: 'Run Atelnyo as a Store-only shop. Closing the platform changes no data: every page and API comes back exactly as it was when you switch back to Full.',
+      ht: 'Fè Atelnyo mache kòm yon boutik Store sèlman. Fèmen platfòm lan pa chanje okenn done: tout paj ak API retounen menm jan lè w remèt li sou Konplè.',
+    },
+    keys: ['platform_mode', 'reopen_target', 'store_only_allow_studio'],
+  },
   {
     key: 'payments',
     icon: 'fa-credit-card',
@@ -315,6 +338,40 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
     }
   }, [showToast, t]);
 
+  // Store-only launch switch — the most consequential toggle in this panel,
+  // so it confirms first and then force-refreshes the cached public config.
+  // Without that refresh this very tab keeps the old mode until the 5-minute
+  // publicConfig TTL expires, which reads as "the switch did nothing".
+  const handleSetPlatformMode = useCallback(async (row, mode) => {
+    if (mode === 'store_only' && !window.confirm(
+      t(
+        'Close the whole platform except the Store? Every other page and API answers "Store only" until you choose Full platform again. No data is deleted.',
+        'Fèmen tout platfòm lan eksepte Store a? Tout lòt paj ak API ap reponn "Store sèlman" jiskaske w chwazi Platfòm konplè ankò. Anyen pa efase.',
+      ),
+    )) { return; }
+    setSavingKey(row.key);
+    try {
+      await adminPlatformConfigService.update(row.id, { value: mode });
+      await loadPlatformMode({ force: true });
+      showToast?.(
+        mode === 'store_only'
+          ? t('✅ Store-only mode is on — the platform is closed except the Store.', '✅ Mòd Store sèlman aktive — platfòm lan fèmen eksepte Store a.')
+          : t('✅ Full platform restored.', '✅ Platfòm konplè retounen.'),
+        'check-circle',
+      );
+      setEditing((e) => { const next = { ...e }; delete next[row.key]; return next; });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      const detail = err?.response?.data?.value?.[0]
+        || err?.response?.data?.error
+        || err?.response?.data?.detail
+        || t('Could not change the platform mode.', 'Pa t kapab chanje mòd platfòm lan.');
+      showToast?.(detail, 'circle-exclamation');
+    } finally {
+      setSavingKey(null);
+    }
+  }, [showToast, t]);
+
   const handleAdd = useCallback(async () => {
     const key = addDraft.key.trim();
     if (!key) {
@@ -503,6 +560,49 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
     );
   };
 
+  // Two-state switch for the platform itself. Reuses the PayPal switch's
+  // styling so the panel has ONE pattern for "this choice is a mode, not
+  // free text" — a typed "Store Only" would not match the backend token.
+  const renderPlatformModeSwitch = (row) => {
+    const current = String(editing[row.key] ?? row.value ?? '').trim().toLowerCase();
+    const busy = savingKey === row.key;
+    return (
+      <div
+        className="ad-cfg-mode-switch"
+        role="group"
+        aria-label={t('Platform access mode', 'Mòd aksè platfòm')}
+      >
+        {PLATFORM_MODES.map((mode) => {
+          const active = current === mode.value;
+          return (
+            <button
+              key={mode.value}
+              type="button"
+              className={`ad-cfg-mode-btn ad-cfg-mode-${mode.value === 'full' ? 'live' : 'sandbox'}${active ? ' is-active' : ''}`}
+              aria-pressed={active}
+              disabled={busy || active}
+              onClick={() => handleSetPlatformMode(row, mode.value)}
+              title={mode.value === 'store_only'
+                ? t(
+                  'Closes every module except the Store. Nothing is deleted — choosing Full platform restores it all.',
+                  'Fèmen tout modil eksepte Store a. Anyen pa efase — lè w chwazi Platfòm konplè tout bagay retounen.',
+                )
+                : t(
+                  'The whole platform is reachable (normal mode).',
+                  'Tout platfòm lan aksesib (mòd nòmal).',
+                )}
+            >
+              {busy && !active
+                ? <i className="fas fa-spinner fa-spin" aria-hidden="true" />
+                : <i className={`fas ${mode.icon}`} aria-hidden="true" />}
+              {' '}{isHt ? mode.ht : mode.en}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderRow = (row) => {
     const label = KEY_LABELS[row.key];
     const isBool = row.value_type === 'bool';
@@ -612,6 +712,8 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
               />
               <span>{draft === 'true' ? (isHt ? 'Aktive' : inlineText(lang, 'Enabled')) : (isHt ? 'Fèmen' : inlineText(lang, 'Disabled'))}</span>
             </label>
+          ) : row.key === 'platform_mode' ? (
+            renderPlatformModeSwitch(row)
           ) : row.key === 'paypal_mode' ? (
             renderModeSwitch(row)
           ) : MULTILINE_KEYS.has(row.key) ? (
@@ -765,6 +867,38 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
       </div>
 
       <div className="ad-dash-panel-body">
+        {/* ── Pinned access switch ─────────────────────────────────
+             The SAME value as the row in the "Platform access" group
+             below — deliberately rendered twice. During an incident the
+             owner must not have to scroll or hunt for the one control that
+             closes the platform; and if the DB-backed list fails to load,
+             this card still shows the switch from whatever row arrived. */}
+        {rowByKey.platform_mode && (
+          <div className="ad-cfg-group">
+            <div className="ad-cfg-group-head">
+              <span className="ad-cfg-group-title">
+                <i className="fas fa-power-off" aria-hidden="true" />
+                {' '}{t('Platform access', 'Aksè platfòm')}
+              </span>
+              <span className="ad-cfg-group-desc">
+                {t(
+                  'Close everything except the Store. Same switch as the Platform access section below.',
+                  'Fèmen tout bagay eksepte Store a. Menm switch ak seksyon Aksè platfòm anba a.',
+                )}
+              </span>
+            </div>
+            <div className="ad-cfg-row">
+              <div className="ad-cfg-info">
+                <div className="ad-cfg-label">{t('Platform access mode', 'Mòd aksè platfòm')}</div>
+                <div className="ad-cfg-key"><code>platform_mode</code></div>
+              </div>
+              <div className="ad-cfg-controls">
+                {renderPlatformModeSwitch(rowByKey.platform_mode)}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ── Add-new-key form — always available, even while the list
              loads or errors: adding a key must never be blocked by a
              transient list failure. ────────────────────────────── */}

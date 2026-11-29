@@ -57,7 +57,7 @@ describe('StoreLoginPage', () => {
   it('shows a store-specific sign-in form', () => {
     renderAt();
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
-    expect(screen.getByLabelText('Email or username')).toBeTruthy();
+    expect(screen.getByLabelText('Email')).toBeTruthy();
     expect(screen.getByLabelText('Password')).toBeTruthy();
   });
 
@@ -81,7 +81,7 @@ describe('StoreLoginPage', () => {
   it('signs in and returns to the store on success', async () => {
     loginMock.mockResolvedValue({ id: 1 });
     renderAt();
-    fireEvent.change(screen.getByLabelText('Email or username'), { target: { value: 'amy@example.com' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'amy@example.com' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('STORE HOME')).toBeTruthy();
@@ -91,7 +91,7 @@ describe('StoreLoginPage', () => {
   it('shows an error and stays on the form when sign-in fails', async () => {
     loginMock.mockRejectedValue({ response: { data: { detail: 'Invalid credentials' } } });
     renderAt();
-    fireEvent.change(screen.getByLabelText('Email or username'), { target: { value: 'amy' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'amy' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Invalid credentials'));

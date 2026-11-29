@@ -34,6 +34,13 @@ import Header from './components/Header';
 import SearchBar from './components/SearchBar';
 import HeadInjector from './components/shared/HeadInjector';
 import ServiceStatusBanner from './components/ServiceStatusBanner';
+import StoreOnlyNotice from './components/StoreOnlyNotice';
+import {
+  isStoreOnly,
+  loadPlatformMode,
+  platformModeState,
+  subscribeToPlatformMode,
+} from './services/platformMode';
 // Route-level components — lazy-loaded to shrink the main bundle.
 // These are only rendered when their route is active, so deferring
 // the import until navigation saves ~200-300 kB from the initial paint.
@@ -1172,7 +1179,9 @@ function App() {
   }, []);
 
   const fetchUnreadCount = useCallback(async () => {
-    if (!user) return;
+    // Store-only mode: /api/notifications/ is closed by the backend, so the
+    // 30s poll would only log 503s. Nothing renders the bell in this mode.
+    if (!user || isStoreOnly()) return;
     try {
       const res = await activityFeedService.unreadCount();
       const count = res?.data?.unread ?? 0;
@@ -2470,6 +2479,23 @@ function App() {
   // page — NotFound instead. Pure non-locale paths (reason
   // 'not-localized') pass through to the normal app. All hooks have
   // already run by this point, so this early return is safe.
+  // ─── Store-only mode (admin panel → Platform access) ────────────────
+  // The backend closes every non-Store API in this mode and publishes the
+  // mode on /api/config/public/. The router has to agree, or a bookmark /
+  // back button paints a page whose API is closed. Staff keep /sheet/admin
+  // so the switch can always be turned back off; Studio stays reachable
+  // when ``store_only_allow_studio`` is on (sellers must add products).
+  const [platformMode, setPlatformMode] = useState(() => platformModeState());
+  useEffect(() => { loadPlatformMode().then(setPlatformMode); }, []);
+  useEffect(() => subscribeToPlatformMode(setPlatformMode), []);
+  const storeOnly = platformMode.mode === 'store_only';
+  const storeOnlyAllowed = isStoreRoute
+    || effectivePathname === '/global'
+    || (storeOnly && platformMode.allowStudio
+      && (effectivePathname === '/studio' || effectivePathname.startsWith('/studio/')))
+    || (storeOnly && (user?.is_staff || user?.is_superuser)
+      && (effectivePathname === '/sheet/admin' || effectivePathname.startsWith('/sheet/admin/')));
+
   if (parsedLocale.reason && parsedLocale.reason !== 'not-localized') {
     return (
       <LocaleProvider pathname={rrLocation.pathname} detected={detectedGeo} userLanguage={lang} userMarket={market}>
@@ -2485,6 +2511,14 @@ function App() {
     );
   }
 
+  // ─── Store-only closed platform ────────────────────────────────────────
+  // The Store IS Atelnyo in this mode: the root URL and every closed route
+  // land on /store instead of rendering a page whose API answers 503. The
+  // announcement keeps a real URL (/global) so it can be shared and linked
+  // from GLOBAL.md.
+  if (storeOnly && !storeOnlyAllowed) {
+    return <Navigate to="/store" replace />;
+  }
   return (
     <LocaleProvider pathname={rrLocation.pathname} detected={detectedGeo} userLanguage={lang} userMarket={market}>
     <div className="App">
@@ -3756,6 +3790,16 @@ function App() {
         {/* /developers — Developer documentation */}
         <Route path="/developers" element={
           <DevelopersPage lang={lang} market={market} />
+        } />
+        {/* /global — public status/announcement page (mirrors GLOBAL.md).
+            Reachable in every mode so the reopening notice has a stable,
+            shareable URL instead of only living inside the repo. */}
+        <Route path="/global" element={
+          <StoreOnlyNotice
+            lang={lang}
+            reopenTarget={platformMode.reopenTarget}
+            showStudioLink={!!user && platformMode.allowStudio}
+          />
         } />
         {/* /themes — Theme Library (browse + apply backend themes) */}
         <Route path="/themes" element={

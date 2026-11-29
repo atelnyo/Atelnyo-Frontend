@@ -5,6 +5,7 @@ import { useAuthStore } from './useAuthStore';
 import { safeNextPath } from '../utils/safeNextPath';
 import { applyTokenPair } from '../services/api';
 import useGoogleAuth from '../components/auth/useGoogleAuth';
+import { isStoreOnly } from '../services/platformMode';
 
 export default function StoreLoginPage() {
   const user = useAuthStore((s) => s.user);
@@ -43,7 +44,7 @@ export default function StoreLoginPage() {
     e.preventDefault();
     setError('');
     if (!identifier.trim() || !password) {
-      setError('Enter your email or username and your password.');
+      setError('Enter your email and your password.');
       return;
     }
     setBusy(true);
@@ -70,11 +71,18 @@ export default function StoreLoginPage() {
       </Helmet>
       <section className="store-auth__card">
       <h1 className="store-title">Sign in</h1>
-      <div ref={googleRef} className="store-auth__google" aria-busy={googleLoading} />
-      <p className="store-auth__or">or</p>
+      {/* Store-only mode signs in with email only: the Google button is
+          hidden so the shop has ONE auth path to support (the account it
+          creates is the same account the platform uses). */}
+      {!isStoreOnly() && (
+        <>
+          <div ref={googleRef} className="store-auth__google" aria-busy={googleLoading} />
+          <p className="store-auth__or">or</p>
+        </>
+      )}
       <form className="store-auth__form" onSubmit={onSubmit} noValidate>
         <label>
-          <span>Email or username</span>
+          <span>Email</span>
           <input
             type="text"
             autoComplete="username"
