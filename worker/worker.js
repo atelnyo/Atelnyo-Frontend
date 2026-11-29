@@ -555,6 +555,46 @@ CRITICAL RULES:
   });
 }
 
+// ─── Edge cache for anonymous, public API reads ───────────────────
+// The database bills per request unit (TiDB Cloud Starter: 50M RU/month,
+// and an exhausted quota rejects every NEW connection — the whole API 500s).
+// One anonymous home page issues ~18 reads, and the same catalogue was
+// queried again for every visitor. A 60-second shared cache at the edge
+// collapses those repeats into a single backend hit.
+//
+// Safety rules — a page must never see another user's data:
+//   • GET only (mutations always go to the API)
+//   • allowlisted public paths only
+//   • never cached when the request carries Authorization or Cookie
+//   • never store errors, redirects or responses that set a cookie
+//   • the client keeps the API's own Cache-Control (this is server-side only)
+const EDGE_CACHE_TTL_SECONDS = 60;
+const EDGE_CACHE_PATHS = [
+  '/api/config/public/',
+  '/api/themes/active/',
+  '/api/categories/',
+  '/api/courses/',
+  '/api/explore/',
+  '/api/communities/',
+  '/api/community-events/',
+  '/api/jobs/',
+  '/api/portfolio/',
+  '/api/marketplace/',
+  '/api/spotlight/',
+  '/api/business-spotlight-public/',
+  '/api/legal/policies/',
+];
+
+function _edgeCacheable(request, path) {
+  if (request.method !== 'GET') return false;
+  if (request.headers.get('Authorization') || request.headers.get('Cookie')) return false;
+  return EDGE_CACHE_PATHS.some((p) => path === p.slice(0, -1) || path.startsWith(p));
+}
+
+function _storableResponse(resp) {
+  return resp.status === 200 && !resp.headers.has('Set-Cookie');
+}
+
 // ─── MAIN HANDLER ─────────────────────────────────────────────────
 export default {
   async fetch(request, env, ctx) {
@@ -567,6 +607,23 @@ export default {
     // all requests to the Render backend instead of serving the SPA.
     if (hostname === 'api.atelnyo.site' || hostname === 'api-devrose.onrender.com') {
       const isWebSocket = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
+      // Anonymous public GET → shared edge cache (see EDGE_CACHE_PATHS).
+      // WebSockets and everything authenticated bypass it entirely.
+      const useCache = !isWebSocket
+        && _edgeCacheable(request, path)
+        && typeof caches !== 'undefined';
+      const cacheKey = useCache ? new Request(url.toString(), { method: 'GET' }) : null;
+      if (cacheKey) {
+        try {
+          const hit = await caches.default.match(cacheKey);
+          if (hit) {
+            return new Response(hit.body, {
+              status: hit.status,
+              headers: _withSecurityHeaders(hit.headers),
+            });
+          }
+        } catch (_) { /* cache unavailable — fall through to the API */ }
+      }
       try {
         const backendResp = await fetch(request, {
           redirect: 'follow',
@@ -578,6 +635,17 @@ export default {
         // WebSocket: return raw response (no header wrapping, no body read)
         if (isWebSocket) {
           return backendResp;
+        }
+        if (cacheKey && _storableResponse(backendResp) && ctx && typeof ctx.waitUntil === 'function') {
+          const storeHeaders = new Headers(backendResp.headers);
+          storeHeaders.delete('set-cookie');
+          storeHeaders.delete('vary');
+          storeHeaders.set('Cache-Control', `public, max-age=${EDGE_CACHE_TTL_SECONDS}`);
+          ctx.waitUntil(
+            caches.default
+              .put(cacheKey, new Response(backendResp.clone().body, { status: 200, headers: storeHeaders }))
+              .catch(() => {}),
+          );
         }
         return new Response(backendResp.body, {
           status: backendResp.status,
@@ -624,8 +692,22 @@ export default {
     // aborts the loop — the visitor sees a 522 (Connection timed out) on
     // the custom domain. Proxy to the real API host instead.
     if (path.startsWith('/api/') && !path.startsWith('/api/ai/')) {
+      const apiUrl = new URL(`${SSR_API}${path}${url.search}`);
+      // Anonymous public GET → look in the shared edge cache first.
+      const useCache = _edgeCacheable(request, path) && typeof caches !== 'undefined';
+      const cacheKey = useCache ? new Request(url.toString(), { method: 'GET' }) : null;
+      if (cacheKey) {
+        try {
+          const hit = await caches.default.match(cacheKey);
+          if (hit) {
+            return new Response(hit.body, {
+              status: hit.status,
+              headers: _withSecurityHeaders(hit.headers),
+            });
+          }
+        } catch (_) { /* cache unavailable — fall through to the API */ }
+      }
       try {
-        const apiUrl = new URL(`${SSR_API}${path}${url.search}`);
         const resp = await fetch(apiUrl, {
           method: request.method,
           headers: {
@@ -635,6 +717,17 @@ export default {
           body: request.body,
           redirect: 'follow',
         });
+        if (cacheKey && _storableResponse(resp) && ctx && typeof ctx.waitUntil === 'function') {
+          const storeHeaders = new Headers(resp.headers);
+          storeHeaders.delete('set-cookie');
+          storeHeaders.delete('vary');
+          storeHeaders.set('Cache-Control', `public, max-age=${EDGE_CACHE_TTL_SECONDS}`);
+          ctx.waitUntil(
+            caches.default
+              .put(cacheKey, new Response(resp.clone().body, { status: 200, headers: storeHeaders }))
+              .catch(() => {}),
+          );
+        }
         return new Response(resp.body, {
           status: resp.status,
           headers: _withSecurityHeaders(resp.headers),
