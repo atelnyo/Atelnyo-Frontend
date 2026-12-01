@@ -8,6 +8,13 @@ import StoreLayout from './StoreLayout';
 import { useAuthStore } from './useAuthStore';
 
 const logout = vi.fn();
+const listOrders = vi.fn();
+
+vi.mock('./storeService', () => ({
+  storeService: {
+    listOrders: (...args) => listOrders(...args),
+  },
+}));
 
 const renderStore = () =>
   render(
@@ -26,6 +33,7 @@ const renderStore = () =>
 describe('StoreLayout sign out', () => {
   beforeEach(() => {
     logout.mockReset().mockResolvedValue(undefined);
+    listOrders.mockReset().mockResolvedValue({ data: { results: [] } });
     useAuthStore.setState({
       user: { id: 1, username: 'amy', email: 'amy@example.com' },
       logout,
@@ -53,5 +61,34 @@ describe('StoreLayout sign out', () => {
 
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByTitle('Sign in')).toBeTruthy();
+    expect(listOrders).not.toHaveBeenCalled();
+  });
+
+  it('badges the account link with the number of unpaid orders', async () => {
+    listOrders.mockResolvedValue({
+      data: {
+        results: [
+          { id: 3, status: 'pending' },
+          { id: 4, status: 'paid' },
+          { id: 5, status: 'pending' },
+        ],
+      },
+    });
+
+    renderStore();
+
+    const account = await screen.findByRole('link', { name: 'Account, 2 unpaid orders' });
+    expect(account.getAttribute('href')).toBe('/account');
+    expect(account.getAttribute('title')).toBe('2 unpaid orders');
+  });
+
+  it('shows no badge when every order is paid', async () => {
+    listOrders.mockResolvedValue({ data: { results: [{ id: 4, status: 'paid' }] } });
+
+    renderStore();
+
+    await waitFor(() => expect(listOrders).toHaveBeenCalled());
+    // The desktop door keeps its plain label; only the count adds a suffix.
+    expect(screen.getByTitle('Account').getAttribute('aria-label')).toBe('Account');
   });
 });

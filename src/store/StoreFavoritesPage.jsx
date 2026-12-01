@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { storeService } from './storeService';
 import { useAuthStore } from './useAuthStore';
+import ProductCard from './ProductCard';
 
 export default function StoreFavoritesPage() {
   const user = useAuthStore((s) => s.user);
@@ -25,6 +26,15 @@ export default function StoreFavoritesPage() {
     };
   }, [user]);
 
+  // The card's own heart un-saves the row; this drops it from the page so the
+  // list never shows a product the shopper just removed.
+  const dropFavorite = (favoriteId) => {
+    setState((prev) => {
+      const items = prev.items.filter((row) => row.id !== favoriteId);
+      return { status: items.length ? 'ready' : 'empty', items };
+    });
+  };
+
   if (!user) {
     return (
       <section className="store-state">
@@ -37,19 +47,43 @@ export default function StoreFavoritesPage() {
   return (
     <section aria-labelledby="store-favorites-title">
       <h1 id="store-favorites-title" className="store-title">Favorites</h1>
-      {state.status === 'loading' && <p className="store-state" role="status">Loading favorites…</p>}
+      {state.status === 'loading' && (
+        <>
+          <p className="store-sr-only" role="status">Loading favorites…</p>
+          <ul className="store-favorites--skeleton" aria-hidden="true">
+            {[0, 1, 2, 3].map((row) => (
+              <li key={row}>
+                <span className="store-skeleton-bar" />
+                <span className="store-skeleton-line" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {state.status === 'error' && (
         <p className="store-state store-state--error" role="alert">Favorites could not be loaded.</p>
       )}
       {state.status === 'empty' && <p className="store-state">You have no saved products yet.</p>}
       {state.status === 'ready' && (
-        <ul className="store-favorites">
-          {state.items.map((f) => (
-            <li key={f.id}>
-              <Link to={`/store/products/${encodeURIComponent(f.product_slug || f.product)}`}>
-                {f.product_title || f.product_slug || `Product #${f.product}`}
-              </Link>
-            </li>
+        <ul className="store-grid">
+          {state.items.map((favorite) => (
+            favorite.product_detail ? (
+              <ProductCard
+                key={favorite.id}
+                product={favorite.product_detail}
+                savedId={favorite.id}
+                onFavoriteChange={(saved) => {
+                  if (!saved) dropFavorite(favorite.id);
+                }}
+              />
+            ) : (
+              // Fallback for an older API that does not embed the product.
+              <li key={favorite.id}>
+                <Link to={`/store/products/${encodeURIComponent(favorite.product_slug || favorite.product)}`}>
+                  {favorite.product_title || favorite.product_slug || `Product #${favorite.product}`}
+                </Link>
+              </li>
+            )
           ))}
         </ul>
       )}

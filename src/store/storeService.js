@@ -97,6 +97,10 @@ export const storeService = {
   listFavorites: (params) => api.get('marketplace/favorites/', { params }),
   addFavorite: (productId) => api.post('marketplace/favorites/', { product: productId }),
   removeFavorite: (favoriteId) => api.delete(`marketplace/favorites/${favoriteId}/`),
+  // Published comments for one product (newest first, paginated 20/page).
+  listReviews: (productId, params) => api.get('marketplace/reviews/', {
+    params: { product: productId, ...(params || {}) },
+  }),
   createReview: (payload) => api.post('marketplace/reviews/', payload),
   listOrders: () => api.get('marketplace/orders/'),
   // Buyer-scoped detail: strangers get a 404. A guest passes the checkout

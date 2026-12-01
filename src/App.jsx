@@ -1994,7 +1994,14 @@ function App() {
   // under /sheet/, so without this gate the main chrome would stay visible
   // underneath the profile — a broken double render.
   // /store has its own header, footer and navigation, so the global chrome is hidden there.
-  const isStoreRoute = effectivePathname === '/store' || effectivePathname.startsWith('/store/') || effectivePathname === '/account' || effectivePathname === '/store/login';
+  // /account and its order detail (/account/orders/:id — buyer order +
+  // delivery tracking, mounted under StoreLayout) are part of the Store:
+  // counting only the bare /account left the detail page with the platform
+  // header AND outside the Store-only allow-list, so it redirected to /store.
+  // /order/<id> is the short buyer order link (receipts, support replies): it
+  // renders the same page as /account/orders/<id>, so it belongs to the shop
+  // too — otherwise the Store-only gate sent a buyer's receipt link to /store.
+  const isStoreRoute = effectivePathname === '/store' || effectivePathname.startsWith('/store/') || effectivePathname === '/account' || effectivePathname.startsWith('/account/') || effectivePathname === '/order' || effectivePathname.startsWith('/order/') || effectivePathname === '/store/login';
   // The <Routes> tree is mounted AFTER .container in the DOM, so any page it
   // renders can never sit above the <Footer/> — the footer would paint ON TOP
   // of the page content (plus an empty 1000px white card and 140px of
@@ -2500,6 +2507,11 @@ function App() {
     // platform is closed: a shopper who just created an account to buy has
     // to be able to confirm the address we sent it to.
     || effectivePathname === '/verify-email'
+    // The Store footer links its support page, and the order detail page's
+    // "Contact support" does the same. ContactPage is static (mailto links,
+    // no API), so keeping it open costs the closed platform nothing and
+    // avoids sending a buyer with a checkout problem back to /store.
+    || effectivePathname === '/contact'
     // The Store's claim page links a signed-in buyer to their order history;
     // that one page is part of the shop, not of the closed platform.
     || (storeOnly && effectivePathname.startsWith('/business/orders'))
@@ -3845,6 +3857,16 @@ function App() {
           <Route index element={<StoreAccountPage />} />
           {/* Buyer order detail + delivery tracking, in the Store template. */}
           <Route path="orders/:orderId" element={<StoreOrderDetailPage />} />
+        </Route>
+        {/* Short order link: /order/<id> is what receipts, support replies and
+            shared links hand out. It mounts the SAME buyer order page (real
+            tracking, downloads, cancellation, skeleton while loading) inside
+            the Store template, and the bare /order sends the shopper to the
+            order history instead of a dead end. */}
+        <Route path="/order" element={<StoreLayout />}>
+          <Route index element={<Navigate to="/account" replace />} />
+          <Route path=":orderId" element={<StoreOrderDetailPage />} />
+          <Route path="*" element={<Navigate to="/account" replace />} />
         </Route>
         <Route path="/store/login" element={<StoreLoginPage />} />
         <Route path="/store" element={<StoreLayout />}>

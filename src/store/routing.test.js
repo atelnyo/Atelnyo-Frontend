@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeProductPath } from './routing';
+import { storeOrderPath, storeProductPath } from './routing';
 
 describe('storeProductPath', () => {
   it('prefers the slug and encodes it', () => {
@@ -15,5 +15,17 @@ describe('storeProductPath', () => {
     expect(storeProductPath(null)).toBeNull();
     expect(storeProductPath({})).toBeNull();
     expect(storeProductPath({ slug: '' })).toBeNull();
+  });
+});
+
+describe('storeOrderPath', () => {
+  it('builds the short order link', () => {
+    expect(storeOrderPath(42)).toBe('/order/42');
+    expect(storeOrderPath('7')).toBe('/order/7');
+  });
+
+  it('falls back to the account page without an id', () => {
+    expect(storeOrderPath(null)).toBe('/account');
+    expect(storeOrderPath('')).toBe('/account');
   });
 });

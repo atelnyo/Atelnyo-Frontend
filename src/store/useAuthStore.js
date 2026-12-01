@@ -77,6 +77,10 @@ export const useAuthStore = create((set, get) => ({
   clearAuth: () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
+    // The cached profile must not outlive the session: the Store cart reads it
+    // to pick its owner, and a shared browser must not keep showing the last
+    // account after sign-out.
+    localStorage.removeItem('user');
     set({ ...initialState, loading: false, _refreshToken: null });
     broadcastUser(null);
   },
@@ -232,6 +236,7 @@ export const useAuthStore = create((set, get) => ({
         // Response was wrapped but contained no real user
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
+        localStorage.removeItem('user');
         set({ ...initialState, loading: false });
       }
       return data || null;
@@ -240,6 +245,7 @@ export const useAuthStore = create((set, get) => ({
         // Token invalid — clear everything
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
+        localStorage.removeItem('user');
         set({ ...initialState, loading: false });
       } else {
         set({ loading: false, error: err?.message || 'Failed to fetch profile' });
@@ -268,6 +274,7 @@ export const useAuthStore = create((set, get) => ({
       // Refresh failed — session is dead
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
+      localStorage.removeItem('user');
       set({ ...initialState, loading: false });
       return false;
     }

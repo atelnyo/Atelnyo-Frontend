@@ -8,8 +8,14 @@ import { useAuthStore } from './useAuthStore';
 import { SHEETS } from '../routes/sheets';
 
 let storeOnly = false;
+let allowStudio = true;
 vi.mock('../services/platformMode', () => ({
-  isStoreOnly: () => storeOnly,
+  platformModeState: () => ({
+    mode: storeOnly ? 'store_only' : 'full',
+    reopenTarget: '',
+    allowStudio,
+  }),
+  subscribeToPlatformMode: () => () => {},
 }));
 
 const renderAt = () =>
@@ -25,6 +31,7 @@ const renderAt = () =>
 describe('StoreManagePage', () => {
   beforeEach(() => {
     storeOnly = false;
+    allowStudio = true;
   });
 
   it('sends a shopper back to the Store', () => {
@@ -50,6 +57,20 @@ describe('StoreManagePage', () => {
 
     // Only those two doors: a dead dashboard card would look broken here.
     expect(screen.getAllByRole('link')).toHaveLength(3); // + back to the Store
+  });
+
+  it('drops the products card when Studio is closed in Store-only mode', () => {
+    storeOnly = true;
+    allowStudio = false;
+    useAuthStore.setState({ user: { id: 1, username: 'owner', is_staff: true }, loading: false });
+
+    renderAt();
+
+    // /studio/products would redirect straight back to /store, so the door
+    // must be gone rather than look broken.
+    expect(screen.queryByRole('link', { name: /Products/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Platform access/ })).toBeTruthy();
+    expect(screen.getAllByRole('link')).toHaveLength(2); // + back to the Store
   });
 
   it('says the platform is Store-only when it is', () => {

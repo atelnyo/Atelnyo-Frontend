@@ -153,9 +153,13 @@ assert.equal(res.headers.get('Cache-Control'), 'no-store', 'the redirect must no
 res = await hit(page('/store'));
 assert.equal(res.status, 200, 'the Store must stay reachable');
 
-// 11. store_only: the root is redirected too (a visitor typing atelnyo.site).
+// 11. store_only: the root is redirected too (a visitor typing atelnyo.site),
+// and PERMANENTLY: `/` is the address that should carry the Store's authority
+// for this whole phase. Closed modules keep their 302 (case 9) — those URLs
+// come back in March 2027 and must not be reported as permanently moved.
 res = await hit(page('/'));
-assert.equal(res.status, 302, 'the root must land on the Store, not on the home page');
+assert.equal(res.status, 301, 'the root must consolidate on /store with a 301');
+assert.equal(res.headers.get('Location'), '/store');
 
 // 12. store_only: Studio follows store_only_allow_studio.
 res = await hit(page('/studio'));
@@ -200,5 +204,56 @@ mockModeBackend('store_only');
 res = await hit(page('/verify-email?token=abc'));
 assert.equal(res.status, 200, '/verify-email must stay reachable in Store-only mode');
 
+// 18. store_only: the buyer's account page — order history and delivery
+// tracking — is served by the Store template and linked from the Store
+// header ("My orders" / account icon). GLOBAL.md promises orders live at
+// /account, so redirecting it sent the shopper in a loop back to /store.
+useFreshCache();
+mockModeBackend('store_only');
+res = await hit(page('/account'));
+assert.equal(res.status, 200, '/account must stay reachable in Store-only mode');
+res = await hit(page('/account/orders/42'));
+assert.equal(res.status, 200, 'the order detail / delivery tracking page must stay reachable');
+// The short link receipts and support replies hand out renders the same page.
+res = await hit(page('/order/42'));
+assert.equal(res.status, 200, '/order/<id> must stay reachable in Store-only mode');
+
+// 19. store_only: the Store footer's contact page. It is linked from every
+// Store page and from the order detail's "Contact support"; it is static
+// (mailto only), so a closed API does not make it a closed page.
+useFreshCache();
+mockModeBackend('store_only');
+res = await hit(page('/contact'));
+assert.equal(res.status, 200, '/contact must stay reachable in Store-only mode');
+
+// 20. store_only: a crawler at /store gets the PRERENDERED catalog, not the
+// generic SPA shell. The shell carries the platform title, no products and
+// no canonical — the reason the Store never entered the index.
+useFreshCache();
+globalThis.fetch = async (u) => {
+  if (String(u).includes('/api/platform-mode/')) {
+    return new Response(
+      JSON.stringify({ platform_mode: 'store_only', store_only_allow_studio: true }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (String(u).includes('/api/ssr/store/')) {
+    return new Response('<html><title>Atelnyo Store</title></html>', {
+      status: 200, headers: { 'Content-Type': 'text/html' },
+    });
+  }
+  return new Response('spa-shell', { status: 200, headers: { 'Content-Type': 'text/html' } });
+};
+res = await hit(new Request('https://atelnyo.site/store', {
+  headers: {
+    'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'Sec-Fetch-Mode': 'navigate',
+    Accept: 'text/html',
+  },
+}));
+const botBody = await res.text();
+assert.equal(res.status, 200);
+assert.ok(botBody.includes('Atelnyo Store'), `expected the prerendered catalog, got ${botBody.slice(0, 40)}`);
+
 console.log('worker edge cache: 8 cases OK');
-console.log('worker store-only gate: 9 cases OK');
+console.log('worker store-only gate: 12 cases OK');

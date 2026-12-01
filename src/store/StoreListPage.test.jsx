@@ -162,6 +162,28 @@ describe('StoreListPage', () => {
     expect(nav.querySelector('a[href="/store/categories/music"]')).toBeTruthy();
   });
 
+  it('hides empty categories but keeps the open one visible', async () => {
+    listCategories.mockResolvedValue({
+      data: [
+        { id: 7, slug: 'design', name: 'Design', product_count: 3 },
+        { id: 8, slug: 'r', name: 'R', product_count: 0 },
+        { id: 9, slug: 'empty', name: 'Empty', product_count: 0 },
+      ],
+    });
+    listProducts.mockResolvedValue({ data: [] });
+
+    renderAt('/store/categories/empty');
+
+    const nav = await screen.findByRole('navigation', { name: 'Categories' });
+    // An empty aisle is not a door...
+    expect(nav.querySelector('a[href="/store/categories/r"]')).toBeNull();
+    // ...except the one currently open, so the active filter never disappears.
+    expect(nav.querySelector('a[href="/store/categories/empty"]')).toBeTruthy();
+    const design = nav.querySelector('a[href="/store/categories/design"]');
+    expect(design).toBeTruthy();
+    expect(design.textContent).toContain('3');
+  });
+
   it('sends the chosen sort order to the backend', async () => {
     listCategories.mockResolvedValue({ data: [] });
     listProducts.mockResolvedValue({ data: { count: 1, next: null, results: [{ id: 1, title: 'A', price: '1.00' }] } });

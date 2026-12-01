@@ -174,7 +174,7 @@ export default function StoreOrderDetailPage() {
   if (!user && !guestToken) {
     return (
       <Navigate
-        to={`/store/login?next=${encodeURIComponent(`/account/orders/${orderId}`)}`}
+        to={`/store/login?next=${encodeURIComponent(`/order/${orderId}`)}`}
         replace
       />
     );
@@ -357,7 +357,27 @@ export default function StoreOrderDetailPage() {
           </button>
         </p>
       )}
-      {!order && !error && <p className="store-state" role="status">Loading your order…</p>}
+      {!order && !error && (
+        <>
+          <p className="store-sr-only" role="status">Loading your order…</p>
+          <div className="store-order-skeleton" aria-hidden="true">
+            <div className="store-order-skeleton__steps">
+              {[0, 1, 2, 3, 4].map((step) => (
+                <span key={step} className="store-order-skeleton__dot" />
+              ))}
+            </div>
+            <div className="store-order-skeleton__card">
+              <span className="store-order-skeleton__bar" />
+              <span className="store-order-skeleton__line" />
+              <span className="store-order-skeleton__line store-order-skeleton__line--short" />
+            </div>
+            <div className="store-order-skeleton__card">
+              <span className="store-order-skeleton__bar" />
+              <span className="store-order-skeleton__line" />
+            </div>
+          </div>
+        </>
+      )}
 
       {order && (
         <>

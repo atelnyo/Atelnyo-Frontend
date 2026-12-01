@@ -5,6 +5,15 @@ import { storeService } from './storeService';
 import { useAuthStore } from './useAuthStore';
 import { storeOrderStatus } from '../components/business/storeOrderStatus';
 import { formatDate, money } from './storeFormat';
+import { storeOrderPath } from './routing';
+
+// Provider-confirmed orders: the buyer owns the items and downloads unlock.
+const PAID_STATUSES = new Set(['paid', 'fulfilled', 'completed']);
+const ORDER_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'unpaid', label: 'Unpaid' },
+];
 
 export default function StoreAccountPage() {
   const user = useAuthStore((s) => s.user);
@@ -13,6 +22,9 @@ export default function StoreAccountPage() {
   // null = still loading, [] = loaded and empty.
   const [orders, setOrders] = useState(null);
   const [ordersError, setOrdersError] = useState(false);
+  // 'all' | 'paid' | 'unpaid' — paid/unpaid answers the one question the
+  // list is opened for: "what did I actually pay for?".
+  const [orderFilter, setOrderFilter] = useState('all');
   const [reloadTick, setReloadTick] = useState(0);
   // A guest purchase made before this account existed leaves the order
   // unowned. The backend lists it by the account's own email; recovering it
@@ -91,6 +103,19 @@ export default function StoreAccountPage() {
     navigate('/store', { replace: true });
   };
 
+  const paidCount = (orders || []).filter((order) => PAID_STATUSES.has(order.status)).length;
+  const unpaidCount = (orders || []).filter((order) => order.status === 'pending').length;
+  const visibleOrders = (orders || []).filter((order) => {
+    if (orderFilter === 'paid') return PAID_STATUSES.has(order.status);
+    if (orderFilter === 'unpaid') return order.status === 'pending';
+    return true;
+  });
+  const filterCount = (value) => {
+    if (value === 'paid') return paidCount;
+    if (value === 'unpaid') return unpaidCount;
+    return (orders || []).length;
+  };
+
   return (
     <section className="store-account">
       <Helmet>
@@ -139,7 +164,23 @@ export default function StoreAccountPage() {
       )}
 
       <h2 className="store-account__section-title">My orders</h2>
-      {orders === null && <p className="store-state" role="status">Loading your orders…</p>}
+      {orders === null && !ordersError && (
+        <>
+          <p className="store-sr-only" role="status">Loading your orders…</p>
+          <ul className="store-account__orders" aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <li key={row} className="store-account__order">
+                <div className="store-account__order-head">
+                  <span className="store-order-skeleton__bar" />
+                  <span className="store-order-skeleton__badge" />
+                </div>
+                <span className="store-order-skeleton__line" />
+                <span className="store-order-skeleton__line store-order-skeleton__line--short" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {ordersError && (
         <p className="store-state store-state--error" role="alert">
           Your orders could not be loaded.{' '}
@@ -158,16 +199,49 @@ export default function StoreAccountPage() {
         </p>
       )}
       {orders && orders.length > 0 && (
+        <div className="store-account__filters" role="group" aria-label="Filter orders">
+          {ORDER_FILTERS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className="store-btn store-btn--ghost store-account__filter"
+              aria-pressed={orderFilter === option.value}
+              onClick={() => setOrderFilter(option.value)}
+            >
+              {option.label} ({filterCount(option.value)})
+            </button>
+          ))}
+        </div>
+      )}
+      {orders && orders.length > 0 && visibleOrders.length === 0 && (
+        <p className="store-state" role="status">
+          {orderFilter === 'paid'
+            ? 'No paid orders yet — an order appears here once its payment clears.'
+            : 'No unpaid orders — nothing is waiting for payment.'}{' '}
+          <button
+            type="button"
+            className="store-btn store-btn--ghost"
+            onClick={() => setOrderFilter('all')}
+          >
+            Show all orders
+          </button>
+        </p>
+      )}
+      {orders && visibleOrders.length > 0 && (
         <ul className="store-account__orders">
-          {orders.map((order) => {
+          {visibleOrders.map((order) => {
             const status = storeOrderStatus(order.status, false);
             const items = Array.isArray(order.items) ? order.items : [];
+            // Paid digital lines carry a signed, expiring link; unpaid orders
+            // get an explicit note instead of a silent missing button.
+            const readyDownload = items.find((item) => item.download_url);
+            const awaitingPayment = order.status === 'pending';
             return (
               <li className="store-account__order" key={order.id}>
                 <div className="store-account__order-head">
                   <span>
                     <Link
-                      to={`/account/orders/${order.id}`}
+                      to={storeOrderPath(order.id)}
                       className="store-account__order-id"
                     >
                       Order #{order.id}
@@ -189,6 +263,21 @@ export default function StoreAccountPage() {
                   {items.map((item) => `${item.product_title || 'Item'} ×${item.quantity}`).join(', ') || '—'}
                   {order.total ? ` · ${money(order.total)}` : ''}
                 </p>
+                {awaitingPayment && (
+                  <p className="store-account__order-hint">
+                    Not paid yet — your items unlock (and downloads appear) after payment.
+                  </p>
+                )}
+                {readyDownload && (
+                  <a
+                    className="store-btn store-btn--ghost store-account__download"
+                    href={readyDownload.download_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Download {readyDownload.product_title || 'your file'}
+                  </a>
+                )}
                 {order.status === 'pending' && (
                   <Link
                     className="store-btn store-btn--ghost"

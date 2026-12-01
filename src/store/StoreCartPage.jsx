@@ -199,6 +199,15 @@ export default function StoreCartPage() {
     window.dispatchEvent(new Event('store-cart-changed'));
   };
 
+  // The cart can change under this page: signing in moves the guest lines
+  // onto the account, signing out returns to the (empty) guest cart. Reload
+  // from storage so the page never keeps showing a previous account's items.
+  useEffect(() => {
+    const refresh = () => setItems(loadCart());
+    window.addEventListener('store-cart-changed', refresh);
+    return () => window.removeEventListener('store-cart-changed', refresh);
+  }, []);
+
   // Render PayPal buttons once the server has created the PayPal order.
   useEffect(() => {
     if (!paypalOrderId || !buttonsRef.current) return undefined;

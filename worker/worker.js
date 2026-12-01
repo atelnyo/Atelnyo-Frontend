@@ -114,6 +114,10 @@ const SSR_MAP = [
   // noindex anyway; /developers is served fine as the SPA shell (Google
   // renders JS) — no SSR endpoint was ever created for it.
   { re: /^\/explore\/?$/,     api: () => '/api/ssr/explore/' },
+  // The Store catalog. Client-rendered only, so bots got the generic shell
+  // (no products, no shop description) — the reason the Store never entered
+  // the index. The prerender lists the live catalog as real links.
+  { re: /^\/store\/?$/,       api: () => '/api/ssr/store/' },
   // Help Center: /help and per-topic deep links (/help/wallet, ...)
   { re: /^\/help\/?$/,            api: () => '/api/ssr/help/' },
   { re: /^\/help\/([^/?#]+)\/?$/, api: (m) => `/api/ssr/help/${m[1]}/` },
@@ -615,11 +619,24 @@ const MODE_CACHE_TTL_SECONDS = 15;
 // back off). /studio follows ``store_only_allow_studio``.
 const STORE_ONLY_ALLOWED_PATHS = [
   '/store',
+  // The buyer's own account: order history and delivery tracking render in
+  // the Store template (src/App.jsx routes /account + /account/orders/:id
+  // and isStoreRoute already treats /account as part of the shop). Without
+  // this entry the 302 sent a signed-in shopper clicking "My orders"
+  // straight back to /store — GLOBAL.md promises those orders are there.
+  '/account',
+  // Short buyer order link (receipts, support replies, shared tracking):
+  // renders the same page as /account/orders/:id.
+  '/order',
   '/global',
   '/legal',
   // The emailed sign-up verification link: a buyer who just created an
   // account has to be able to land on it and prove the address.
   '/verify-email',
+  // The Store footer's support page, linked from every page and from the
+  // order detail's "Contact support". Static (mailto only, no API), so it
+  // costs nothing while the platform is closed.
+  '/contact',
   '/business/orders',
   '/sheet/admin',
   '/api/',
@@ -762,15 +779,21 @@ export default {
     }
 
     // ── Store-only gate: redirect at the edge, before any HTML is sent ──
-    // A 302 here means the visitor's browser never receives the platform
-    // shell for a closed route: there is nothing to flash, nothing to undo,
-    // and no client-side race with the mode fetch. ``no-store`` keeps the
-    // redirect from outliving the switch.
+    // Redirecting here means the visitor's browser never receives the
+    // platform shell for a closed route: there is nothing to flash, nothing
+    // to undo, and no client-side race with the mode fetch. ``no-store``
+    // keeps the redirect from outliving the switch.
+    //
+    // The ROOT is the one 301: `/` is the URL that should carry the Store's
+    // authority for the whole Store-only phase, and it is the address people
+    // type. Every other closed module keeps a 302 — /explore, /courses and
+    // the rest come back in March 2027 and must never be reported to Google
+    // as permanently moved.
     if (_isPageNavigation(request)) {
       const mode = await _platformMode(ctx);
       if (mode.mode === 'store_only' && !_storeOnlyAllows(path, mode)) {
         return new Response(null, {
-          status: 302,
+          status: path === '/' ? 301 : 302,
           headers: _withSecurityHeaders({ Location: '/store', 'Cache-Control': 'no-store' }),
         });
       }

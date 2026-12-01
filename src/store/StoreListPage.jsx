@@ -71,6 +71,15 @@ export default function StoreListPage() {
   }, []);
 
   const categoryList = categories || [];
+  // Only categories holding at least one live product get a door. An empty
+  // row ("R" is a junk slug in the live data; "Template" is shadowed by
+  // "Templates") used to open a page that says "No products found" — a dead
+  // end dressed as navigation. The category currently open stays visible even
+  // at 0 so the active filter is never invisible, and an older backend
+  // without ``product_count`` keeps showing everything.
+  const navCategories = categoryList.filter(
+    (c) => c.product_count == null || c.product_count > 0 || c.slug === categorySlug,
+  );
   const categoryHit = categorySlug
     ? categoryList.find((c) => c.slug === categorySlug)
     : null;
@@ -222,12 +231,12 @@ export default function StoreListPage() {
         {heading}
       </h1>
 
-      {categoryList.length > 0 && (
+      {navCategories.length > 0 && (
         <nav className="store-categories" aria-label="Categories">
           <Link to="/store" className={!categorySlug ? 'is-active' : ''} aria-current={!categorySlug ? 'page' : undefined}>
             All
           </Link>
-          {categoryList.map((c) => (
+          {navCategories.map((c) => (
             <Link
               key={c.id}
               to={`/store/categories/${encodeURIComponent(c.slug)}`}
@@ -235,6 +244,11 @@ export default function StoreListPage() {
               aria-current={c.slug === categorySlug ? 'page' : undefined}
             >
               {c.name || c.slug}
+              {typeof c.product_count === 'number' && c.product_count > 0 && (
+                <span className="store-categories__count" aria-hidden="true">
+                  {c.product_count}
+                </span>
+              )}
             </Link>
           ))}
         </nav>

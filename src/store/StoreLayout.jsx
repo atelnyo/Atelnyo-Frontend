@@ -1,17 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isStoreOnly } from '../services/platformMode';
-import { Link, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { cartCount, loadCart } from './cart';
+import { cartCount, loadCart, setCartOwner } from './cart';
 import { useAuthStore } from './useAuthStore';
+import { storeService } from './storeService';
 import './store.css';
 
 export default function StoreLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
   const [query, setQuery] = useState(params.get('q') || '');
   const [count, setCount] = useState(() => cartCount(loadCart()));
   const [menuOpen, setMenuOpen] = useState(false);
+  // Orders waiting for payment: the one thing on the account door worth a
+  // number, because the shopper already reserved the items. Refreshed on
+  // navigation so paying (or cancelling) in the cart clears it.
+  const [unpaidCount, setUnpaidCount] = useState(0);
   const navRef = useRef(null);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
@@ -44,6 +50,39 @@ export default function StoreLayout() {
       window.removeEventListener('store-cart-changed', refresh);
     };
   }, []);
+
+  // The cart follows the signed-in account: signing in carries the guest
+  // lines over, signing out returns to the (now empty) guest cart, so a
+  // shared browser never shows one account's items to the next person.
+  useEffect(() => {
+    if (setCartOwner(user?.id ?? null)) {
+      setCount(cartCount(loadCart()));
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setUnpaidCount(0);
+      return undefined;
+    }
+    let cancelled = false;
+    storeService
+      .listOrders()
+      .then((res) => {
+        if (cancelled) {
+          return;
+        }
+        const data = res?.data ?? res;
+        const rows = Array.isArray(data) ? data : (data?.results || []);
+        setUnpaidCount(rows.filter((order) => order?.status === 'pending').length);
+      })
+      .catch(() => {
+        // A badge is a hint, never an error surface in the header.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, location.pathname]);
 
   const onSearch = (e) => {
     e.preventDefault();
@@ -94,7 +133,18 @@ export default function StoreLayout() {
             <li><Link to="/store" onClick={() => setMenuOpen(false)}>All products</Link></li>
             <li><Link to="/store/favorites" onClick={() => setMenuOpen(false)}>Favorites</Link></li>
             {user && (
-              <li><Link to="/account" onClick={() => setMenuOpen(false)}>My orders</Link></li>
+              <li>
+                <Link
+                  to="/account"
+                  onClick={() => setMenuOpen(false)}
+                  aria-label={unpaidCount > 0 ? `My orders, ${unpaidCount} unpaid` : undefined}
+                >
+                  My orders
+                  {unpaidCount > 0 && (
+                    <span className="store-badge" aria-hidden="true">{unpaidCount}</span>
+                  )}
+                </Link>
+              </li>
             )}
             {/* Store-only mode: "/" redirects here, so "Back to Atelnyo"
                 would be a dead loop. Staff get the panel they need to turn
@@ -119,8 +169,15 @@ export default function StoreLayout() {
                 icon and the "Sign out" pill), so the duplicate links are
                 hidden at >=641px and kept for the mobile menu. */}
             <li className="store-header__nav-account">
-              <Link to={user ? '/account' : '/store/login'} onClick={() => setMenuOpen(false)}>
+              <Link
+                to={user ? '/account' : '/store/login'}
+                onClick={() => setMenuOpen(false)}
+                aria-label={user && unpaidCount > 0 ? `Account, ${unpaidCount} unpaid` : undefined}
+              >
                 {user ? 'Account' : 'Sign in'}
+                {user && unpaidCount > 0 && (
+                  <span className="store-badge" aria-hidden="true">{unpaidCount}</span>
+                )}
               </Link>
             </li>
             {user && (
@@ -147,14 +204,23 @@ export default function StoreLayout() {
               <span className="store-header__signout-label">Sign out</span>
             </button>
           )}
-          <Link
-            to={user ? '/account' : '/store/login'}
-            className="store-header__account"
-            aria-label={user ? 'Account' : 'Sign in'}
-            title={user ? 'Account' : 'Sign in'}
-          >
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
-          </Link>
+          <span className="store-header__account-wrap">
+            <Link
+              to={user ? '/account' : '/store/login'}
+              className="store-header__account"
+              aria-label={user
+                ? (unpaidCount > 0 ? `Account, ${unpaidCount} unpaid ${unpaidCount === 1 ? 'order' : 'orders'}` : 'Account')
+                : 'Sign in'}
+              title={user
+                ? (unpaidCount > 0 ? `${unpaidCount} unpaid ${unpaidCount === 1 ? 'order' : 'orders'}` : 'Account')
+                : 'Sign in'}
+            >
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
+            </Link>
+            {user && unpaidCount > 0 && (
+              <span className="store-badge" aria-hidden="true">{unpaidCount}</span>
+            )}
+          </span>
           <Link to="/store/cart" className="store-header__cart" aria-label={`Cart, ${count} items`}>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" /></svg>
             <span className="store-badge">{count}</span>
@@ -169,7 +235,14 @@ export default function StoreLayout() {
           <Link to="/store">All products</Link>
           <Link to="/store/cart">Cart</Link>
           <Link to="/store/favorites">Favorites</Link>
-          <Link to="/">Back to Atelnyo</Link>
+          {/* Store-only: "/" redirects back to /store, so "Back to Atelnyo"
+              would be a dead loop here (the header already handles this).
+              Point at the announcement page instead. */}
+          {isStoreOnly() ? (
+            <Link to="/global">Platform status</Link>
+          ) : (
+            <Link to="/">Back to Atelnyo</Link>
+          )}
           <Link to="/contact">Contact</Link>
           <Link to="/legal/terms-of-service">Terms</Link>
           <Link to="/legal/privacy-policy">Privacy</Link>

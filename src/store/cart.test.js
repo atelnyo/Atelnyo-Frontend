@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import {
   addToCart,
   setQuantity,
@@ -6,6 +6,7 @@ import {
   cartCount,
   loadCart,
   saveCart,
+  setCartOwner,
   CART_STORAGE_KEY,
   MAX_LINE_QUANTITY,
 } from './cart';
@@ -15,10 +16,34 @@ const memoryStorage = () => {
   return {
     getItem: (k) => (map.has(k) ? map.get(k) : null),
     setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
   };
 };
 
 describe('store cart', () => {
+  afterEach(() => {
+    // The owner is module state; hand it back to the guest for the next test.
+    setCartOwner(null, memoryStorage());
+  });
+
+  it('keeps one cart per account and never hands it to the next sign-in', () => {
+    const storage = memoryStorage();
+
+    saveCart([{ productId: 1, variantId: null, quantity: 1 }], storage); // guest
+    setCartOwner(7, storage); // sign in: the guest cart moves onto account 7
+    expect(loadCart(storage)).toEqual([{ productId: 1, variantId: null, quantity: 1 }]);
+    saveCart(addToCart(loadCart(storage), { productId: 2, quantity: 1 }), storage);
+
+    setCartOwner(null, storage); // sign out
+    expect(loadCart(storage)).toEqual([]); // the hand-over cleared the guest key
+
+    setCartOwner(8, storage); // another account on the same browser
+    expect(loadCart(storage)).toEqual([]); // does not inherit account 7
+
+    setCartOwner(7, storage);
+    expect(loadCart(storage).map((line) => line.productId)).toEqual([1, 2]);
+  });
+
   it('keeps the same product with different variants as separate lines', () => {
     let items = addToCart([], { productId: 1, variantId: 10, quantity: 1 });
     items = addToCart(items, { productId: 1, variantId: 11, quantity: 1 });

@@ -5,6 +5,7 @@ import { storeService } from './storeService';
 import { useAuthStore } from './useAuthStore';
 import { prefetchProduct } from './productCache';
 import { prefetchProductRoute } from './prefetchProductRoute';
+import { consumePendingFavorite, rememberPendingFavorite } from './pendingFavorite';
 
 const NEW_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -31,7 +32,10 @@ const Stars = ({ rating }) => {
 };
 
 // One card for every Store listing. Only renders fields the product actually has.
-export default function ProductCard({ product: p }) {
+// ``savedId`` is for pages that already know the favorite row (the Favorites
+// page): it skips the per-card lookup and keeps the heart in sync. The
+// optional ``onFavoriteChange`` lets those pages drop a card on removal.
+export default function ProductCard({ product: p, savedId, onFavoriteChange }) {
   const href = `/store/products/${encodeURIComponent(p.slug || p.id)}`;
   const currency = p.currency || 'USD';
   const price = Number(p.price);
@@ -41,9 +45,17 @@ export default function ProductCard({ product: p }) {
   const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
   const outOfStock = p.stock === 0;
   const newBadge = isNew(p.created_at);
+  // Show the real discount, not just a struck-through price: the saving is
+  // what the shopper compares across cards.
+  const salePercent = hasSale && price > 0
+    ? Math.max(1, Math.round((1 - price / compareAt) * 100))
+    : 0;
+  const stockLeft = Number(p.stock);
+  const lowStock = Number.isFinite(stockLeft) && stockLeft > 0 && stockLeft <= 5;
+  const variantCount = Array.isArray(p.variants) ? p.variants.length : 0;
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
-  const [favoriteId, setFavoriteId] = useState(null);
+  const [favoriteId, setFavoriteId] = useState(savedId ?? null);
   const [favBusy, setFavBusy] = useState(false);
   const images = [p.image_url, ...(Array.isArray(p.gallery) ? p.gallery : [])].filter(Boolean);
   // Hover/focus/touch = intent to open: warm the lazy chunk and the API
@@ -123,24 +135,34 @@ export default function ProductCard({ product: p }) {
   };
 
   useEffect(() => {
+    if (savedId !== undefined) return undefined;
     if (!user || !p.id) return undefined;
     let cancelled = false;
-    storeService
-      .listFavorites({ product: p.id })
-      .then(({ data }) => {
-        if (cancelled) return;
-        const rows = Array.isArray(data) ? data : data?.results || [];
-        setFavoriteId(rows[0]?.id ?? null);
+    // A heart clicked while signed out queued this product on the way to the
+    // login page; finish that save instead of asking for a second click.
+    const pending = consumePendingFavorite(p.id);
+    const load = pending
+      ? storeService.addFavorite(p.id).then(({ data }) => data?.id ?? null)
+      : storeService
+        .listFavorites({ product: p.id })
+        .then(({ data }) => {
+          const rows = Array.isArray(data) ? data : data?.results || [];
+          return rows[0]?.id ?? null;
+        });
+    load
+      .then((id) => {
+        if (!cancelled) setFavoriteId(id ?? null);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [user, p.id]);
+  }, [user, p.id, savedId]);
 
   const onToggleFavorite = async (e) => {
     e.preventDefault();
     if (!user) {
+      rememberPendingFavorite(p.id);
       navigate(`/store/login?next=${encodeURIComponent(href)}`);
       return;
     }
@@ -149,9 +171,11 @@ export default function ProductCard({ product: p }) {
       if (favoriteId) {
         await storeService.removeFavorite(favoriteId);
         setFavoriteId(null);
+        onFavoriteChange?.(false);
       } else {
         const { data } = await storeService.addFavorite(p.id);
         setFavoriteId(data?.id ?? null);
+        onFavoriteChange?.(true);
       }
     } catch {
       // Leave the saved state unchanged; the user can retry.
@@ -159,6 +183,10 @@ export default function ProductCard({ product: p }) {
       setFavBusy(false);
     }
   };
+
+  // Saved state belongs to the signed-in visitor: after sign-out the heart
+  // must not keep claiming a favorite from the previous session.
+  const isSaved = Boolean(user) && Boolean(favoriteId);
 
   const onBuyNow = (e) => {
     e.preventDefault();
@@ -202,6 +230,11 @@ export default function ProductCard({ product: p }) {
           )}
           {newBadge && <span className="store-card__badge">NEW</span>}
           {outOfStock && <span className="store-card__badge store-card__badge--muted">Out of stock</span>}
+          {salePercent > 0 && (
+            <span className="store-card__badge store-card__badge--sale">
+              -{salePercent}%
+            </span>
+          )}
         </div>
         {p.category && <p className="store-card__category">{p.category}</p>}
         <h2 className="store-card__title">{p.title}</h2>
@@ -218,6 +251,15 @@ export default function ProductCard({ product: p }) {
           <span className="store-card__price-now">{money(p.price, currency)}</span>
           {hasSale && <s className="store-card__price-was">{money(p.compare_at_price, currency)}</s>}
         </p>
+        {/* One status line per card: how many options a variant product
+            offers, or how close the last units are to running out. */}
+        {(variantCount > 0 || lowStock) && (
+          <p className={`store-card__status${lowStock && variantCount === 0 ? ' store-card__status--low' : ''}`}>
+            {variantCount > 0
+              ? `${variantCount} ${variantCount === 1 ? 'option' : 'options'} available`
+              : `Only ${stockLeft} left`}
+          </p>
+        )}
       </Link>
       {/* Sibling of the link (anchors cannot nest): the seller's storefront
           is reachable from the grid without opening the product first. */}
@@ -233,14 +275,14 @@ export default function ProductCard({ product: p }) {
           favorite click must never navigate to the product page. */}
       <button
         type="button"
-        className={`store-card__fav${favoriteId ? ' is-saved' : ''}`}
-        aria-pressed={Boolean(favoriteId)}
-        aria-label={favoriteId ? 'Remove from favorites' : 'Save to favorites'}
-        title={favoriteId ? 'Remove from favorites' : 'Save to favorites'}
+        className={`store-card__fav${isSaved ? ' is-saved' : ''}`}
+        aria-pressed={isSaved}
+        aria-label={isSaved ? 'Remove from favorites' : 'Save to favorites'}
+        title={isSaved ? 'Remove from favorites' : 'Save to favorites'}
         onClick={onToggleFavorite}
         disabled={favBusy}
       >
-        {favoriteId ? '♥' : '♡'}
+        {isSaved ? '♥' : '♡'}
       </button>
       {hasVariants ? (
         <Link to={href} className="store-card__add">Choose options</Link>

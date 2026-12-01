@@ -63,6 +63,7 @@ const renderAt = (path = '/account/orders/42') =>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/account/orders/:orderId" element={<StoreOrderDetailPage />} />
+          <Route path="/order/:orderId" element={<StoreOrderDetailPage />} />
           <Route path="/account" element={<p>ACCOUNT PAGE</p>} />
           <Route path="/store/login" element={<p>LOGIN PAGE</p>} />
         </Routes>
@@ -106,6 +107,17 @@ describe('StoreOrderDetailPage', () => {
     expect(screen.getByText(/12 Rue Capois/)).toBeTruthy();
     expect(screen.getAllByText('$25.00').length).toBeGreaterThan(0);
     expect(getOrder).toHaveBeenCalledWith('42', '');
+  });
+
+  it('renders the same order page from the short /order/<id> link', async () => {
+    useAuthStore.setState({ user: { id: 1, username: 'amy' }, loading: false });
+
+    renderAt('/order/42');
+
+    expect(await screen.findByText('Order #42')).toBeTruthy();
+    expect(getOrder).toHaveBeenCalledWith('42', '');
+    expect(screen.getByRole('link', { name: '← Back to account' }).getAttribute('href'))
+      .toBe('/account');
   });
 
   it('lets a guest follow the order with the checkout token', async () => {

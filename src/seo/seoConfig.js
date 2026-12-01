@@ -217,6 +217,35 @@ const SEO_ROUTES = {
     indexable: true,
     breadcrumbs: [{ label: 'Home', url: '/' }],
   },
+  // Store category + seller storefront pages. Both render real, public
+  // listings and ship a canonical via SEOHead, but with no entry here the
+  // conservative fallback in getRobotsDirective() — "unknown route →
+  // noindex" — flipped their <meta name="robots"> to noindex,nofollow.
+  // Canonical + noindex on the same page is a contradiction Google resolves
+  // by dropping the URL, which is why no /store/sellers/ or
+  // /store/categories/ page ever entered the index.
+  '/store/categories/': {
+    title: 'Store category',
+    description: 'Shop products in this category on the Atelnyo Store.',
+    robots: 'index,follow',
+    ogType: 'website',
+    indexable: true,
+    breadcrumbs: [
+      { label: 'Home', url: '/' },
+      { label: 'Store', url: '/store' },
+    ],
+  },
+  '/store/sellers/': {
+    title: 'Seller',
+    description: 'Browse the live products of this seller on the Atelnyo Store.',
+    robots: 'index,follow',
+    ogType: 'profile',
+    indexable: true,
+    breadcrumbs: [
+      { label: 'Home', url: '/' },
+      { label: 'Store', url: '/store' },
+    ],
+  },
   // Redirect aliases → canonical legal slugs (avoid duplicate indexing)
   '/privacy': {
     title: 'Privacy Policy',

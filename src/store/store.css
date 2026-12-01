@@ -47,6 +47,18 @@
   display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
   border-radius: 50%; background: #fff; border: 1px solid var(--store-border); color: var(--store-navy);
 }
+/* Unpaid-order count rides on the account door: the circle stays 40px, the
+   badge sits on its corner instead of stretching it. */
+.store-header__account-wrap { position: relative; display: inline-flex; }
+.store-header__account-wrap .store-badge {
+  position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px;
+  padding: 0 5px; line-height: 16px; font-size: 11px;
+  background: #fbbf24; color: #4a3300; border: 1px solid #fff;
+}
+.store-header__menu .store-badge {
+  margin-left: 6px; min-width: 20px; height: 18px; line-height: 16px;
+  font-size: 11px; background: #fbbf24; color: #4a3300;
+}
 /* Sign out is a first-class header action: the Store used to hide it at the
    bottom of the Account page, below every order. */
 .store-header__signout {
@@ -76,6 +88,9 @@
 .store-categories { display: flex; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; gap: 8px; margin: 0 0 20px; padding-bottom: 4px; }
 .store-categories a { flex: 0 0 auto; padding: 6px 14px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.85rem; text-decoration: none; color: inherit; }
 .store-categories a.is-active { background: var(--store-navy); border-color: var(--store-navy); color: #fff; }
+/* Live-product count beside a category name; a chip with no products is not
+   rendered at all (see StoreListPage), so this number is never 0. */
+.store-categories__count { margin-left: 6px; font-size: 0.75rem; opacity: 0.7; }
 .store-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
 .store-toolbar__count { margin: 0; font-size: 0.9rem; }
 .store-toolbar__sort, .store-toolbar__kind { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; }
@@ -153,6 +168,54 @@
   border-radius: 999px; white-space: nowrap;
 }
 .store-account__order-items { margin: 0; color: var(--store-muted); font-size: 0.9rem; }
+.store-account__filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.store-account__filter { margin: 0; }
+.store-account__filter[aria-pressed="true"] {
+  background: var(--store-navy); border-color: var(--store-navy); color: #fff;
+}
+.store-account__order-hint { margin: 0; font-size: 0.85rem; color: var(--store-muted); }
+.store-account__download { margin-top: 6px; justify-self: start; }
+
+/* Loading placeholders for orders. A bare "Loading your orders…" line read
+   as an empty page: shimmer rows the size of real orders keep the layout
+   still and show the buyer that paid and unpaid orders are on their way. */
+.store-order-skeleton { display: grid; gap: 12px; }
+.store-order-skeleton__bar,
+.store-order-skeleton__line,
+.store-order-skeleton__badge,
+.store-order-skeleton__dot,
+.store-skeleton-bar,
+.store-skeleton-line {
+  background: linear-gradient(90deg, #eee 25%, #f5f5f5 50%, #eee 75%);
+  background-size: 200% 100%;
+  animation: store-skeleton-shimmer 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+.store-order-skeleton__bar { height: 14px; width: 45%; }
+.store-order-skeleton__badge { height: 20px; width: 92px; border-radius: 999px; }
+.store-order-skeleton__line { height: 12px; width: 100%; }
+.store-order-skeleton__line--short { width: 65%; }
+.store-skeleton-bar { height: 13px; width: 55%; }
+.store-skeleton-line { height: 11px; width: 35%; }
+.store-favorites--skeleton { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.store-favorites--skeleton li {
+  border: 1px solid var(--store-border); border-radius: 10px;
+  padding: 12px; display: grid; gap: 8px;
+}
+.store-order-skeleton__card {
+  border: 1px solid var(--store-border); border-radius: 12px;
+  padding: 16px; display: grid; gap: 10px;
+}
+.store-order-skeleton__steps { display: flex; gap: 10px; }
+.store-order-skeleton__dot { width: 28px; height: 28px; border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) {
+  .store-order-skeleton__bar,
+  .store-order-skeleton__line,
+  .store-order-skeleton__badge,
+  .store-order-skeleton__dot,
+  .store-skeleton-bar,
+  .store-skeleton-line { animation: none; background: #f1f3f6; }
+}
 
 /* ── Buyer order detail / tracking ─────────────────────────────────── */
 .store-order { display: grid; gap: 16px; }
@@ -346,6 +409,10 @@
   font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
 }
 .store-card__badge--muted { top: 42px; left: 10px; right: auto; background: #6b7280; }
+/* Sale badge sits under the heart so the two never overlap. */
+.store-card__badge--sale { left: auto; right: 10px; top: 48px; background: #b91c1c; }
+.store-card__status { margin: -6px 12px 10px; font-size: 0.78rem; font-weight: 600; color: #6b7280; }
+.store-card__status--low { color: #b45309; }
 .store-card__fav {
   position: absolute; top: 8px; right: 8px; z-index: 1; width: 32px; height: 32px; padding: 0;
   border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.9); color: #0f2040;
@@ -370,6 +437,7 @@
 .store-card__price { margin: 0 12px 12px; font-weight: 700; display: flex; gap: 8px; align-items: baseline; }
 .store-card__price-now { color: #0f2040; }
 .store-card__price-was { color: #9ca3af; font-weight: 400; font-size: 0.85rem; }
+.store-card__status + .store-card__seller { margin-top: 2px; }
 .store-card__seller { display: block; width: fit-content; margin: -6px 12px 12px; font-size: 0.8rem; color: #6b7280; text-decoration: none; }
 .store-card__seller:hover { color: #0f2040; text-decoration: underline; }
 .store-card__add {
@@ -543,7 +611,19 @@
 .store-product__notice { font-size: 0.9rem; color: var(--store-danger); margin: 0 0 12px; }
 .store-product__notice.is-ok { color: #1e7a3c; }
 .store-product__highlights { margin-top: 24px; }
-.store-review { margin-top: 32px; max-width: 480px; }
+.store-reviews { margin-top: 32px; max-width: 640px; }
+.store-reviews h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--store-muted); margin: 0 0 10px; }
+.store-reviews__list { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 16px; }
+.store-reviews__item { display: grid; gap: 4px; border-top: 1px solid var(--store-border); padding-top: 12px; }
+.store-reviews__item:first-child { border-top: 0; padding-top: 0; }
+.store-reviews__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--store-muted); }
+.store-reviews__author { font-weight: 600; color: var(--store-navy); }
+.store-reviews__mine { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; border: 1px solid var(--store-border); border-radius: 999px; padding: 1px 8px; }
+.store-reviews__date { font-size: 0.78rem; }
+.store-reviews__title { margin: 2px 0 0; font-weight: 600; }
+.store-reviews__body { margin: 0; white-space: pre-line; font-size: 0.92rem; color: var(--store-navy); }
+.store-reviews__state { font-size: 0.88rem; color: var(--store-muted); }
+.store-review { margin-top: 24px; max-width: 480px; }
 .store-review h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--store-muted); margin: 0 0 8px; }
 .store-review form { display: grid; gap: 8px; }
 .store-review__rating { border: 0; padding: 0; margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }

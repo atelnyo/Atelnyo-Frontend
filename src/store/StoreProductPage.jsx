@@ -7,6 +7,7 @@ import { addToCart, loadCart, saveCart } from './cart';
 import SEOHead from '../components/shared/SEOHead';
 import ProductCard from './ProductCard';
 import { recordRecentlyViewed } from './recentlyViewed';
+import { consumePendingFavorite, rememberPendingFavorite } from './pendingFavorite';
 
 const money = (value, currency = 'USD') => {
   const n = Number(value);
@@ -41,6 +42,17 @@ const Stars = ({ value }) => {
       ))}
     </span>
   );
+};
+
+const formatReviewDate = (value) => {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 export default function StoreProductPage() {
@@ -81,6 +93,9 @@ export default function StoreProductPage() {
   const [review, setReview] = useState({ rating: 0, title: '', body: '' });
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewNotice, setReviewNotice] = useState({ kind: '', text: '' });
+  // Published comments from other buyers; the API sorts them newest-first.
+  const [reviews, setReviews] = useState({ status: 'idle', items: [] });
+  const [reviewsRetry, setReviewsRetry] = useState(0);
   // Orders of the signed-in buyer that contain this product — the backend
   // requires every review to reference one of them (ReviewSerializer).
   const [eligibleOrders, setEligibleOrders] = useState(null);
@@ -186,6 +201,23 @@ export default function StoreProductPage() {
       return undefined;
     }
     let cancelled = false;
+    // The heart was clicked while signed out and this product was queued on
+    // the way to the login page: finish that save now.
+    if (consumePendingFavorite(loadedId)) {
+      storeService
+        .addFavorite(loadedId)
+        .then(({ data }) => {
+          if (cancelled) return;
+          setFavorite(data?.id ? { productId: loadedId, id: data.id } : null);
+          setNotice({ kind: 'ok', text: 'Saved to favorites.' });
+        })
+        .catch(() => {
+          if (!cancelled) setFavorite(null);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     storeService
       .listFavorites({ product: loadedId })
       .then(({ data }) => {
@@ -223,6 +255,29 @@ export default function StoreProductPage() {
       cancelled = true;
     };
   }, [loadedId, relatedRetry]);
+
+  // Comments: a failure here never hides the product, it only replaces the
+  // list with a retry. Public read — signed-out visitors see them too.
+  useEffect(() => {
+    if (!loadedId) {
+      return undefined;
+    }
+    let cancelled = false;
+    setReviews((prev) => (prev.items.length ? { ...prev, status: 'ready' } : { status: 'loading', items: [] }));
+    storeService
+      .listReviews(loadedId)
+      .then(({ data }) => {
+        if (cancelled) return;
+        const items = Array.isArray(data) ? data : data?.results || [];
+        setReviews({ status: 'ready', items });
+      })
+      .catch(() => {
+        if (!cancelled) setReviews({ status: 'error', items: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadedId, reviewsRetry]);
 
   if (state.status === 'loading') {
     return (
@@ -279,6 +334,11 @@ export default function StoreProductPage() {
   const outOfStock = maxQty === 0;
   const reviewCount = Number(p.review_count) || 0;
   const avgRating = Number(p.avg_rating) || 0;
+  // The signed-in buyer's own comment, when they already reviewed this
+  // product: the form is replaced by a note instead of a duplicate submit.
+  const myReview = user
+    ? reviews.items.find((r) => Number(r.buyer) === Number(user.id)) || null
+    : null;
   const description = toText(p.description);
   const isSaved = !!user && favorite?.productId === p.id;
   const highlights = Array.isArray(p.highlights) ? p.highlights.filter(Boolean) : [];
@@ -305,6 +365,7 @@ export default function StoreProductPage() {
 
   const onToggleFavorite = async () => {
     if (!user) {
+      rememberPendingFavorite(p.id);
       navigate(`/store/login?next=${encodeURIComponent(`/store/products/${p.slug || p.id}`)}`);
       return;
     }
@@ -360,6 +421,8 @@ export default function StoreProductPage() {
       });
       setReview({ rating: 0, title: '', body: '' });
       setReviewNotice({ kind: 'ok', text: 'Thanks for your review.' });
+      // Re-read the list so the new comment (and its author) appear at once.
+      setReviewsRetry((n) => n + 1);
     } catch (err) {
       const data = err?.response?.data;
       const first = (v) => (Array.isArray(v) ? v[0] : v);
@@ -495,9 +558,64 @@ export default function StoreProductPage() {
           </div>
         )}
 
+        <section className="store-reviews" aria-labelledby="store-reviews-title">
+          <h2 id="store-reviews-title">
+            Reviews{reviewCount > 0 ? ` (${reviewCount})` : ''}
+          </h2>
+          {reviews.status === 'loading' && (
+            <p className="store-reviews__state" role="status">Loading reviews…</p>
+          )}
+          {reviews.status === 'error' && (
+            <p className="store-reviews__state" role="alert">
+              Reviews could not be loaded.{' '}
+              <button
+                type="button"
+                className="store-btn store-btn--ghost"
+                onClick={() => setReviewsRetry((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </p>
+          )}
+          {reviews.status === 'ready' && reviews.items.length === 0 && (
+            <p className="store-reviews__state">
+              No reviews yet. Buyers can share theirs after the purchase is completed.
+            </p>
+          )}
+          {reviews.items.length > 0 && (
+            <ul className="store-reviews__list">
+              {reviews.items.map((r) => {
+                const posted = formatReviewDate(r.created_at);
+                return (
+                  <li key={r.id} className="store-reviews__item">
+                    <div className="store-reviews__head">
+                      <Stars value={r.rating} />
+                      <span className="store-review__sr">{r.rating} out of 5 stars</span>
+                      <span className="store-reviews__author">{r.buyer_username || 'Atelnyo buyer'}</span>
+                      {myReview && myReview.id === r.id && (
+                        <span className="store-reviews__mine">Your review</span>
+                      )}
+                      {posted && (
+                        <time className="store-reviews__date" dateTime={r.created_at}>{posted}</time>
+                      )}
+                    </div>
+                    {r.title && <p className="store-reviews__title">{r.title}</p>}
+                    {r.body && <p className="store-reviews__body">{r.body}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
         <section className="store-review" aria-labelledby="store-review-title">
           <h2 id="store-review-title">Write a review</h2>
           {user ? (
+            myReview ? (
+              <p className="store-product__notice is-ok" role="note">
+                You already reviewed this product. Your review is shown above.
+              </p>
+            ) : (
             <form
               onSubmit={onSubmitReview}
               onFocus={() => { ensureEligibleOrders(); }}
@@ -549,6 +667,7 @@ export default function StoreProductPage() {
                 </p>
               )}
             </form>
+            )
           ) : (
             <p>
               <Link to={`/store/login?next=${encodeURIComponent(`/store/products/${p.slug || p.id}`)}`}>Sign in</Link> to review this product.

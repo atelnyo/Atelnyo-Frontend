@@ -11,10 +11,10 @@
  *
  * Staff-only: a shopper who lands on /store/manage goes back to the Store.
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuthStore } from './useAuthStore';
-import { isStoreOnly } from '../services/platformMode';
+import { platformModeState, subscribeToPlatformMode } from '../services/platformMode';
 import { SHEETS } from '../routes/sheets';
 
 const CARDS = [
@@ -41,7 +41,16 @@ const CARDS = [
 export default function StoreManagePage() {
   const user = useAuthStore((s) => s.user);
   const staff = !!(user?.is_staff || user?.is_superuser);
-  const storeOnly = isStoreOnly();
+  // Subscribed (not just read once) so closing Studio from the access panel
+  // removes the products door on the spot instead of on the next reload.
+  const [mode, setMode] = useState(() => platformModeState());
+  useEffect(() => subscribeToPlatformMode(setMode), []);
+  const storeOnly = mode.mode === 'store_only';
+  // With Studio closed there is no products screen to open: the card would
+  // link to /studio/products, which the router now sends back to /store.
+  const cards = storeOnly && mode.allowStudio === false
+    ? CARDS.filter((card) => card.key !== 'products')
+    : CARDS;
   let ht = false;
   try {
     ht = window.localStorage.getItem('atelnyo_lang') === 'ht';
@@ -67,7 +76,7 @@ export default function StoreManagePage() {
       </header>
 
       <div style={{ display: 'grid', gap: '14px', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
-        {CARDS.map((card) => (
+        {cards.map((card) => (
           <Link
             key={card.key}
             to={card.to}

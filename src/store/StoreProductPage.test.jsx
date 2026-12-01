@@ -8,6 +8,7 @@ import { HelmetProvider } from 'react-helmet-async';
 const getProduct = vi.fn();
 const listOrders = vi.fn();
 const createReview = vi.fn();
+const listReviews = vi.fn();
 const listFavorites = vi.fn();
 const listRelated = vi.fn();
 const addFavorite = vi.fn();
@@ -19,6 +20,7 @@ vi.mock('./storeService', () => ({
     getProduct: (...args) => getProduct(...args),
     listOrders: (...args) => listOrders(...args),
     createReview: (...args) => createReview(...args),
+    listReviews: (...args) => listReviews(...args),
     listFavorites: (...args) => listFavorites(...args),
     listRelated: (...args) => listRelated(...args),
     addFavorite: (...args) => addFavorite(...args),
@@ -72,6 +74,7 @@ describe('StoreProductPage', () => {
     getProduct.mockReset().mockResolvedValue({ data: product });
     listOrders.mockReset().mockResolvedValue({ data: [] });
     createReview.mockReset().mockResolvedValue({ data: { id: 1 } });
+    listReviews.mockReset().mockResolvedValue({ data: { results: [] } });
     listFavorites.mockReset().mockResolvedValue({ data: [] });
     listRelated.mockReset().mockResolvedValue({ data: [] });
     addFavorite.mockReset();
@@ -146,6 +149,24 @@ describe('StoreProductPage', () => {
 
     expect(await screen.findByText('LOGIN PAGE')).toBeTruthy();
     expect(addFavorite).not.toHaveBeenCalled();
+    // The click is queued so signing in finishes it instead of losing it.
+    const queued = JSON.parse(window.localStorage.getItem('atelnyo.store.pending-favorite.v1'));
+    expect(queued.productId).toBe(5);
+  });
+
+  it('saves the queued favorite once the shopper is signed in', async () => {
+    mockUser = { id: 1 };
+    addFavorite.mockResolvedValue({ data: { id: 900, product: 5 } });
+    window.localStorage.setItem(
+      'atelnyo.store.pending-favorite.v1',
+      JSON.stringify({ productId: 5, at: Date.now() }),
+    );
+
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Saved' })).toBeTruthy();
+    expect(addFavorite).toHaveBeenCalledWith(5);
+    expect(listFavorites).not.toHaveBeenCalled();
   });
 
   it('saves and removes a favorite for signed-in users', async () => {
@@ -173,6 +194,39 @@ describe('StoreProductPage', () => {
     expect(listRelated).toHaveBeenCalledWith(5);
     expect(screen.getByRole('link', { name: 'View Tee' }).getAttribute('href')).toBe('/store/products/tee');
     expect(screen.getByRole('link', { name: 'See all in Store' }).getAttribute('href')).toBe('/store');
+  });
+
+  it('shows published reviews from other buyers', async () => {
+    listReviews.mockResolvedValue({
+      data: {
+        results: [{
+          id: 3,
+          buyer: 2,
+          buyer_username: 'mari',
+          rating: 5,
+          title: 'Solid',
+          body: 'Exactly as described.',
+          created_at: '2026-11-20T10:00:00Z',
+        }],
+      },
+    });
+    renderPage();
+
+    expect(await screen.findByText('mari')).toBeTruthy();
+    expect(screen.getByText('Solid')).toBeTruthy();
+    expect(screen.getByText('Exactly as described.')).toBeTruthy();
+    expect(listReviews).toHaveBeenCalledWith(5);
+  });
+
+  it('replaces the form with a note once the buyer has reviewed', async () => {
+    mockUser = { id: 1 };
+    listReviews.mockResolvedValue({
+      data: [{ id: 4, buyer: 1, buyer_username: 'me', rating: 4, title: 'Good', body: '' }],
+    });
+    renderPage();
+
+    expect(await screen.findByText('You already reviewed this product. Your review is shown above.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Submit review' })).toBeNull();
   });
 
   it('shortens a long description and expands it with Show more', async () => {
