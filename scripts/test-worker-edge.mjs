@@ -119,4 +119,78 @@ await hit(frontend('/api/courses/'));
 await hit(frontend('/api/courses/'));
 assert.equal(frontCalls, 1, `frontend host /api should cache, got ${frontCalls} calls`);
 
+// ─── Store-only gate ──────────────────────────────────────────────
+// The switch must be invisible: a closed route is answered with a 302 at
+// the edge, so the browser never renders the platform and then swaps it
+// for the Store. These cases pin the two ways that can go wrong — a
+// visitor let through, or the whole site closed because the API blinked.
+const page = (path) => new Request('https://atelnyo.site' + path, {
+  headers: { 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html' },
+});
+
+function mockModeBackend(mode, { allowStudio = true, fail = false } = {}) {
+  globalThis.fetch = async (u) => {
+    if (String(u).includes('/api/platform-mode/')) {
+      if (fail) throw new Error('backend down');
+      return new Response(
+        JSON.stringify({ platform_mode: mode, store_only_allow_studio: allowStudio }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('spa-shell', { status: 200, headers: { 'Content-Type': 'text/html' } });
+  };
+}
+
+// 9. store_only: a closed route is redirected before any HTML is sent.
+useFreshCache();
+mockModeBackend('store_only');
+let res = await hit(page('/explore'));
+assert.equal(res.status, 302, 'a closed route must redirect at the edge');
+assert.equal(res.headers.get('Location'), '/store');
+assert.equal(res.headers.get('Cache-Control'), 'no-store', 'the redirect must not outlive the switch');
+
+// 10. store_only: the Store itself is served normally.
+res = await hit(page('/store'));
+assert.equal(res.status, 200, 'the Store must stay reachable');
+
+// 11. store_only: the root is redirected too (a visitor typing atelnyo.site).
+res = await hit(page('/'));
+assert.equal(res.status, 302, 'the root must land on the Store, not on the home page');
+
+// 12. store_only: Studio follows store_only_allow_studio.
+res = await hit(page('/studio'));
+assert.equal(res.status, 200, 'Studio stays open while store_only_allow_studio is on');
+useFreshCache();
+mockModeBackend('store_only', { allowStudio: false });
+res = await hit(page('/studio'));
+assert.equal(res.status, 302, 'Studio closes when store_only_allow_studio is off');
+
+// 13. store_only: the buyer's order history stays reachable.
+useFreshCache();
+mockModeBackend('store_only');
+res = await hit(page('/business/orders/mine'));
+assert.equal(res.status, 200, 'My orders is part of the shop, not of the closed platform');
+
+// 14. full: nothing is redirected.
+useFreshCache();
+mockModeBackend('full');
+res = await hit(page('/explore'));
+assert.equal(res.status, 200, 'full mode must never redirect');
+
+// 15. A failing mode read fails OPEN — an edge hiccup must not close the site.
+useFreshCache();
+mockModeBackend('store_only', { fail: true });
+res = await hit(page('/explore'));
+assert.equal(res.status, 200, 'an unreachable API must leave the platform open');
+
+// 16. Non-navigation requests (manifest, service worker, JSON) are never
+// redirected — they are not pages, and a 302 would break the Store's own PWA.
+useFreshCache();
+mockModeBackend('store_only');
+res = await hit(new Request('https://atelnyo.site/manifest.json', {
+  headers: { Accept: 'application/manifest+json', 'Sec-Fetch-Mode': 'cors' },
+}));
+assert.equal(res.status, 200, 'a non-navigation request must never be redirected');
+
 console.log('worker edge cache: 8 cases OK');
+console.log('worker store-only gate: 8 cases OK');

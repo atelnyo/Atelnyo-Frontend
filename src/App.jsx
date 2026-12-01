@@ -2491,6 +2491,9 @@ function App() {
   const storeOnly = platformMode.mode === 'store_only';
   const storeOnlyAllowed = isStoreRoute
     || effectivePathname === '/global'
+    // The Store's claim page links a signed-in buyer to their order history;
+    // that one page is part of the shop, not of the closed platform.
+    || (storeOnly && effectivePathname.startsWith('/business/orders'))
     || (storeOnly && platformMode.allowStudio
       && (effectivePathname === '/studio' || effectivePathname.startsWith('/studio/')))
     || (storeOnly && (user?.is_staff || user?.is_superuser)

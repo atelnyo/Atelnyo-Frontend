@@ -102,6 +102,15 @@ function networkFirstDocument(request) {
     cache.match(request).then((cached) => {
       const TIMEOUT = Symbol('timeout');
       const network = fetch(request).then((response) => {
+        // Store-only mode answers a closed route with a 302 to /store at the
+        // edge. ``fetch`` follows redirects internally, which would serve the
+        // Store's HTML at the OLD url — the app would boot on the closed route
+        // and paint it before its own gate redirected, and the shell would be
+        // cached under that url. Hand the redirect back to the browser so the
+        // address bar and the document agree, and nothing stale is pinned.
+        if (response && response.redirected && response.url) {
+          return Response.redirect(response.url, 302);
+        }
         // A host/proxy error page (5xx, 404) is NOT the app: never cache it
         // and never show it when a working shell is available.
         if (!response || !response.ok) return null;

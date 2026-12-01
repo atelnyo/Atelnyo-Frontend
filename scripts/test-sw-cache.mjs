@@ -281,4 +281,25 @@ const NAV = { mode: 'navigate' };
   assert.equal(sw.calls.skipWaiting, 1, 'a new shell must take over without a tab-local wait');
 }
 
-console.log('sw-cache: 9 scenarios passed');
+// 10. Store-only: a redirected navigation reaches the browser as a redirect.
+//     Following it inside the SW would serve the Store's HTML at the old
+//     URL — the app would boot on the closed route and paint it before its
+//     own gate redirected — and would cache that shell under the old URL.
+{
+  const sw = boot();
+  await sw.putIn(APP_SHELL, '/', 'CACHED-SHELL');
+  const res = await sw.request('/', {
+    ...NAV,
+    fetch: async () => {
+      const redirected = new Response('STORE-SHELL', { status: 200 });
+      Object.defineProperty(redirected, 'redirected', { value: true });
+      Object.defineProperty(redirected, 'url', { value: ORIGIN + '/store' });
+      return redirected;
+    },
+  });
+  assert.equal(res.status, 302, 'the edge redirect must reach the browser as a redirect');
+  assert.equal(res.headers.get('Location'), ORIGIN + '/store');
+  assert.equal(await sw.readFrom(APP_SHELL, '/'), 'CACHED-SHELL', 'a redirect must never be cached as the shell');
+}
+
+console.log('sw-cache: 10 scenarios passed');

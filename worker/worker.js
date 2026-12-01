@@ -595,6 +595,92 @@ function _storableResponse(resp) {
   return resp.status === 200 && !resp.headers.has('Set-Cookie');
 }
 
+// ─── STORE-ONLY GATE (edge) ───────────────────────────────────────
+// The owner's Store-only switch must be invisible: a visitor should never
+// see the platform painted and then swapped for the Store. Deciding here —
+// before any HTML leaves the edge — means the browser only ever renders
+// /store, on the first visit included, with no boot fetch and no flash.
+//
+// The mode is read from the API behind its own short edge cache: the switch
+// is flipped by one admin, not by traffic, so a 15s copy is indistinguishable
+// from live and keeps a navigation at one round trip (usually zero, on a
+// cache hit). Every failure answers "full" — an edge hiccup must never close
+// the platform for visitors.
+const MODE_CACHE_URL = 'https://atelnyo.site/__platform-mode__';
+const MODE_CACHE_TTL_SECONDS = 15;
+
+// Paths that stay reachable while the platform is Store-only. Mirrors the
+// router's allow-list in src/App.jsx: the Store, the announcement page, the
+// buyer's own order history, and admin (so the switch can always be turned
+// back off). /studio follows ``store_only_allow_studio``.
+const STORE_ONLY_ALLOWED_PATHS = [
+  '/store',
+  '/global',
+  '/business/orders',
+  '/sheet/admin',
+  '/api/',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/manifest.json',
+  '/offline.html',
+  '/.well-known/',
+];
+
+function _storeOnlyAllows(path, mode) {
+  if (mode.allowStudio && (path === '/studio' || path.startsWith('/studio/'))) return true;
+  return STORE_ONLY_ALLOWED_PATHS.some(
+    (p) => path === p || path === p.replace(/\/$/, '') || path.startsWith(p.endsWith('/') ? p : `${p}/`),
+  );
+}
+
+/** Resolve the access mode (edge-cached), failing open as ``full``. */
+async function _platformMode(ctx) {
+  const cacheKey = new Request(MODE_CACHE_URL, { method: 'GET' });
+  const hasCache = typeof caches !== 'undefined' && caches.default;
+  if (hasCache) {
+    try {
+      const hit = await caches.default.match(cacheKey);
+      if (hit) return await hit.json();
+    } catch (_) { /* cache unavailable — read the API */ }
+  }
+  let mode = { mode: 'full', allowStudio: true };
+  try {
+    const resp = await fetch(`${SSR_API}/api/platform-mode/`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      mode = {
+        mode: data?.platform_mode === 'store_only' ? 'store_only' : 'full',
+        allowStudio: data?.store_only_allow_studio !== false,
+      };
+      if (hasCache && ctx && typeof ctx.waitUntil === 'function') {
+        ctx.waitUntil(
+          caches.default.put(cacheKey, new Response(JSON.stringify(mode), {
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': `public, max-age=${MODE_CACHE_TTL_SECONDS}`,
+            },
+          })).catch(() => {}),
+        );
+      }
+    }
+  } catch (_) { /* fail open: never close the platform because the API blinked */ }
+  return mode;
+}
+
+/**
+ * True only for top-level page loads. Redirecting anything else would break
+ * the files a page needs (manifest, service worker, JSON) instead of routing
+ * a visitor.
+ */
+function _isPageNavigation(request) {
+  if (request.method !== 'GET') return false;
+  const fetchMode = request.headers.get('Sec-Fetch-Mode');
+  if (fetchMode) return fetchMode === 'navigate';
+  return (request.headers.get('Accept') || '').includes('text/html');
+}
+
 // ─── MAIN HANDLER ─────────────────────────────────────────────────
 export default {
   async fetch(request, env, ctx) {
@@ -669,6 +755,21 @@ export default {
     // Internal build artifact, never a page: answer 404 instead of the SPA shell.
     if (path === '/_worker.js' || path.startsWith('/_worker')) {
       return new Response('Not Found', { status: 404 });
+    }
+
+    // ── Store-only gate: redirect at the edge, before any HTML is sent ──
+    // A 302 here means the visitor's browser never receives the platform
+    // shell for a closed route: there is nothing to flash, nothing to undo,
+    // and no client-side race with the mode fetch. ``no-store`` keeps the
+    // redirect from outliving the switch.
+    if (_isPageNavigation(request)) {
+      const mode = await _platformMode(ctx);
+      if (mode.mode === 'store_only' && !_storeOnlyAllows(path, mode)) {
+        return new Response(null, {
+          status: 302,
+          headers: _withSecurityHeaders({ Location: '/store', 'Cache-Control': 'no-store' }),
+        });
+      }
     }
 
     // ── SPA Fallback (serves index.html for client-side routes) ──
