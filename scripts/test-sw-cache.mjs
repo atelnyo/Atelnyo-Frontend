@@ -32,7 +32,7 @@ const SW_PATH = new URL('../public/sw.js', import.meta.url);
 const SW_CODE = fs.readFileSync(SW_PATH, 'utf8');
 
 const ORIGIN = 'https://atelnyo.site';
-const VERSION = 'v9';
+const VERSION = 'v10';
 const APP_SHELL = `atelnyo-app-${VERSION}`;
 const STATIC_ASSETS = `atelnyo-static-${VERSION}`;
 

@@ -424,6 +424,35 @@
     </div>
     <script type="module" src="/src/main.jsx"></script>
 
+    <!-- ─── Stale-shell self-heal ─────────────────────────────────────
+         A cached shell names the hashed chunks of ITS build. After a deploy
+         the entry module can be gone while the document still looks fine, and
+         the browser refuses the host's HTML fallback with "Expected a
+         JavaScript-or-Wasm module script…". That happens before React exists,
+         so no error boundary can catch it. Reload once to pick up the current
+         shell; the 30s guard stops a reload loop when the failure is real
+         (offline, blocked script, broken deploy). -->
+    <script>
+      (function () {
+        var KEY = 'atelnyo:entry-module-reload';
+        function heal(event) {
+          var target = event && event.target;
+          var src = (target && target.src) || '';
+          // Only our own hashed chunks: a blocked CDN script is not a stale shell.
+          if (src && src.indexOf('/assets/') === -1) return;
+          try {
+            var last = Number(sessionStorage.getItem(KEY) || 0);
+            if (last && Date.now() - last < 30000) return;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) { return; }
+          window.location.reload();
+        }
+        // Capture phase: script load errors do not bubble to window.
+        window.addEventListener('error', heal, true);
+        window.addEventListener('vite:preloadError', heal);
+      })();
+    </script>
+
     <!-- ─── PWA Service Worker Registration ─────────────────────────── -->
     <!-- Registered inline (not in main.jsx) so the SW starts controlling
          the page before React boots. "load" event ensures the browser

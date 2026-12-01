@@ -255,5 +255,36 @@ const botBody = await res.text();
 assert.equal(res.status, 200);
 assert.ok(botBody.includes('Atelnyo Store'), `expected the prerendered catalog, got ${botBody.slice(0, 40)}`);
 
+// 9. A chunk this deploy deleted must never come back as HTML. The asset
+// handler's SPA fallback answers a missing file with index.html, and the
+// browser then refuses the module ("MIME type text/html") — a white screen.
+// The worker answers a real, uncached 404 instead.
+const htmlFallbackEnv = {
+  ASSETS: {
+    fetch: async () => new Response('<html>shell</html>', {
+      status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }),
+  },
+};
+const missing = await worker.fetch(frontend('/assets/index-OLD123.js'), htmlFallbackEnv, ctx);
+assert.equal(missing.status, 404, 'a missing chunk must 404, not serve the SPA shell');
+assert.ok(!(missing.headers.get('Content-Type') || '').includes('html'),
+  'a missing chunk must not be served as text/html');
+assert.equal(missing.headers.get('Cache-Control'), 'no-store');
+
+// 10. A real chunk passes through with its MIME type intact.
+const realAssetEnv = {
+  ASSETS: {
+    fetch: async () => new Response('export default 1;', {
+      status: 200, headers: { 'Content-Type': 'text/javascript; charset=utf-8' },
+    }),
+  },
+};
+const realAsset = await worker.fetch(frontend('/assets/index-new.js'), realAssetEnv, ctx);
+assert.equal(realAsset.status, 200);
+assert.ok((realAsset.headers.get('Content-Type') || '').startsWith('text/javascript'),
+  `a real chunk keeps its MIME type, got ${realAsset.headers.get('Content-Type')}`);
+
 console.log('worker edge cache: 8 cases OK');
 console.log('worker store-only gate: 12 cases OK');
+console.log('worker asset fallback: 2 cases OK');

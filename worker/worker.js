@@ -810,7 +810,26 @@ export default {
 
     // Static assets → pass through to Cloudflare asset handler
     if (isStaticFile) {
-      return env.ASSETS ? env.ASSETS.fetch(request) : fetch(request);
+      if (!env.ASSETS) return fetch(request);
+      const resp = await env.ASSETS.fetch(request);
+      // A MISSING file is answered by the asset handler's SPA fallback with
+      // index.html. For a module script that is fatal: the browser refuses an
+      // HTML body ("Expected a JavaScript-or-Wasm module script but the
+      // server responded with a MIME type of text/html") and the app never
+      // boots. It happens whenever a cached shell names a chunk from the
+      // previous deploy. Answer the truth — 404, uncached — so the browser
+      // fails fast instead of trying to execute the homepage as JavaScript.
+      const type = (resp.headers.get('Content-Type') || '').toLowerCase();
+      if (type.includes('text/html')) {
+        return new Response('Not Found', {
+          status: 404,
+          headers: _withSecurityHeaders({
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+          }),
+        });
+      }
+      return resp;
     }
 
     // /api/* routes → pass through to the API server (with security headers)
@@ -981,9 +1000,16 @@ export default {
       // which used to collapse EVERY deep link (/about, /explore, …)
       // onto the homepage for both visitors and crawlers.
       const resp = await env.ASSETS.fetch(request);
+      const headers = _withSecurityHeaders(resp.headers);
+      // The shell names the hashed chunks of exactly one build, so it must
+      // always be revalidated: a shell pinned anywhere (edge, browser, SW)
+      // outlives the chunks it points at and turns into a white screen.
+      if ((resp.headers.get('Content-Type') || '').toLowerCase().includes('text/html')) {
+        headers.set('Cache-Control', 'no-cache, must-revalidate');
+      }
       return new Response(resp.body, {
         status: resp.status,
-        headers: _withSecurityHeaders(resp.headers),
+        headers,
       });
     }
     // No ASSETS binding — the SPA cannot be served. Return a plain 404

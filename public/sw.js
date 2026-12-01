@@ -37,7 +37,7 @@
 // Cache names use the ``atelnyo-`` prefix (Atelnyo brand migration). The
 // activate handler below also purges legacy ``devrose-*`` caches so the
 // controlled migration happens once, in place, without breaking offline.
-const CACHE_VERSION = 'v9';
+const CACHE_VERSION = 'v10';
 const APP_SHELL = `atelnyo-app-${CACHE_VERSION}`;
 const STATIC_ASSETS = `atelnyo-static-${CACHE_VERSION}`;
 const COURSE_IMAGES = `atelnyo-images-${CACHE_VERSION}`;
@@ -171,6 +171,17 @@ self.addEventListener('fetch', (event) => {
         cache.match(request).then((cached) => {
           if (cached) return cached;
           return fetch(request).then((response) => {
+            // A chunk this deploy deleted is answered by the host's SPA
+            // fallback with index.html. Never cache that under a .js key and
+            // never hand it to the browser as a module: it fails with "Expected
+            // a JavaScript-or-Wasm module script" and the app dies before React
+            // can show anything. 404 is honest, and the next navigation takes
+            // the network-first path to the current shell.
+            const type = (response.headers.get('Content-Type') || '').toLowerCase();
+            if (type.includes('text/html')) {
+              console.warn('[sw] asset answered with HTML (stale shell):', request.url);
+              return new Response('', { status: 404, statusText: 'Not Found' });
+            }
             if (response.ok) cache.put(request, response.clone());
             return response;
           }).catch(() => {
