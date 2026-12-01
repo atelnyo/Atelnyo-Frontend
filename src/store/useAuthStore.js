@@ -127,6 +127,11 @@ export const useAuthStore = create((set, get) => ({
         loading: false,
         error: null,
       });
+      // Tell App.jsx: it keeps its own ``user`` state for the header and the
+      // gated routes. Without this the Store login page signed the visitor in
+      // for the Store only, and every gated destination (the admin switch, the
+      // Studio products page) bounced back to /store as if they were a guest.
+      broadcastUser(payload?.user || null);
       return payload?.user || null;
     } catch (err) {
       const message =
@@ -164,6 +169,7 @@ export const useAuthStore = create((set, get) => ({
         loading: false,
         error: null,
       });
+      broadcastUser(payload?.user || null);
       return payload?.user || null;
     } catch (err) {
       // DRF validation errors come as field-keyed objects

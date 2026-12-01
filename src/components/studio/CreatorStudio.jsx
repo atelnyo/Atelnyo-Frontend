@@ -22,7 +22,11 @@
  *   └──────────┴──────────────────────────────────┘
  *
  * Creator gating: Redirects non-creators to / (root) with a toast.
- * Uses user?.is_creator from the Django UserSerializer.
+ * Uses user?.is_creator from the Django UserSerializer, with staff and
+ * superusers allowed through: the API's seller gate
+ * (``marketplace.views.marketplace._can_sell``) and ``IsOwnerOrStaff`` both
+ * accept staff, so an owner with no CreatorProfile can manage the Store's
+ * products instead of being bounced back to the Storefront.
  */
 import React, { useEffect, useState, useCallback } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
@@ -347,9 +351,12 @@ export default function CreatorStudio({ lang = 'en', showToast, user }) {
   // ─── Profile data for WelcomeChecklist auto-detection ───────────
   const [profileData, setProfileData] = useState(null);
 
-  // Only users with is_creator: true can access the Studio. Non-creators
-  // get redirected to / with a helpful toast.
-  const isCreator = user?.is_creator === true;
+  // Only creators can access the Studio — plus staff, matching the API's
+  // ``_can_sell`` / ``IsOwnerOrStaff`` staff bypass. Non-creators get
+  // redirected to / with a helpful toast.
+  const isCreator = user?.is_creator === true
+    || user?.is_staff === true
+    || user?.is_superuser === true;
   // Anonymous users are caught by AuthGate BEFORE this component mounts,
   // but we add an extra safety check here for defense-in-depth.
   const isAnonymous = !user;

@@ -21,9 +21,16 @@
  *   loading   — optional loading state
  *
  * Role detection:
- *   creator → user?.is_creator === true
+ *   creator → user?.is_creator === true, or staff/superuser
  *   staff   → user?.is_staff === true || user?.is_superuser === true
  *   admin   → user?.is_superuser === true
+ *
+ * Staff satisfying the ``creator`` gate mirrors the API: the product
+ * seller gate (``marketplace.views.marketplace._can_sell``) and
+ * ``IsOwnerOrStaff`` both let staff act on creator surfaces, so the
+ * router must not be stricter than the backend. Without this, an owner
+ * with no CreatorProfile was bounced out of the Studio — including the
+ * Products section the Store-only mode sends them to.
  */
 import React from 'react';
 import { Navigate } from 'react-router-dom';
@@ -50,7 +57,9 @@ export default function RequireRole({ user, role, redirect = '/', children, load
   let authorized = false;
   switch (role) {
     case 'creator':
-      authorized = user.is_creator === true;
+      authorized = user.is_creator === true
+        || user.is_staff === true
+        || user.is_superuser === true;
       break;
     case 'staff':
       authorized = user.is_staff === true || user.is_superuser === true;
