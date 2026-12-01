@@ -202,7 +202,7 @@ export default function StoreListPage() {
     : '';
   const heading = q
     ? (categoryHeading ? `Results for "${q}" in ${categoryHeading}` : `Results for "${q}"`)
-    : categoryHeading || 'Atelnyo Store - Shop Digital Products & Creator Goods';
+    : categoryHeading || 'Atelnyo Store - Print-on-Demand Goods from Creators';
 
   const current = products.key === requestKey ? products : { status: 'loading', items: [], count: null, hasNext: false };
 
@@ -210,13 +210,13 @@ export default function StoreListPage() {
     ? `${categoryName.replace(/\b\w/g, l => l.toUpperCase())} | Atelnyo Store`
     : q
     ? `Search: ${q} | Atelnyo Store`
-    : 'Atelnyo Store - Buy Digital Products, Courses & Creator Goods Online';
+    : 'Atelnyo Store - Print-on-Demand T-Shirts, Hoodies, Mugs & Wall Art';
 
   const seoDesc = categorySlug && catStatus === 'found'
-    ? `Shop ${categoryName} products from creators on Atelnyo Store. Buy digital downloads, courses, and more.`
+    ? `Shop ${categoryName} from creators on the Atelnyo Store — print-on-demand apparel, home goods and wall art, printed and shipped worldwide.`
     : q
-    ? `Search results for "${q}" on Atelnyo Store. Discover digital products and creator goods.`
-    : 'Shop the Atelnyo Store for digital products, online courses, music, and creator goods. Secure checkout with instant access to digital downloads.';
+    ? `Search results for "${q}" on the Atelnyo Store. Print-on-demand goods from creators, shipped worldwide.`
+    : 'Shop the Atelnyo Store for print-on-demand T-shirts, hoodies, mugs, posters and wall art, printed and shipped worldwide.';
 
   return (
     <section className="store-listing" aria-labelledby="store-listing-title">
