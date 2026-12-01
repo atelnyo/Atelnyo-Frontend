@@ -157,8 +157,10 @@ export default function StudioEditorShell({
     onSave?.();
   };
 
+  // Publish is NOT dropped while a save is in flight: the editor queues it
+  // behind the running write. Returning early here was the silent click that
+  // left a product a draft right after "Publish" was pressed.
   const onPublishClick = () => {
-    if (saveState === 'saving') return;
     onPublish?.();
   };
 
@@ -196,7 +198,6 @@ export default function StudioEditorShell({
           type="button"
           className={styles.publishBtn}
           onClick={onPublishClick}
-          disabled={saveState === 'saving'}
         >
           <i className="fas fa-rocket" aria-hidden="true" />
           {publishLabel || (isHt ? 'Pibliye' : inlineText(lang, 'Publish'))}

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act, fireEvent, render, screen, waitFor,
+} from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 
@@ -217,6 +219,41 @@ describe('StoreListPage', () => {
     expect(await screen.findByText('A')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Next' }).disabled).toBe(false);
     expect(screen.getByRole('button', { name: 'Previous' }).disabled).toBe(true);
+  });
+
+  it('revalidates when the tab regains focus, so a new product shows up', async () => {
+    listCategories.mockResolvedValue({ data: [] });
+    listProducts.mockResolvedValueOnce({ data: [] });
+
+    renderAt('/store');
+    expect(await screen.findByText('No products found.')).toBeTruthy();
+
+    // The seller publishes while this tab sits on the Store grid.
+    listProducts.mockResolvedValue({
+      data: [{ id: 2, slug: 'new-drop', title: 'New Drop', price: '12.00' }],
+    });
+    act(() => { window.dispatchEvent(new Event('focus')); });
+
+    expect(await screen.findByText('New Drop')).toBeTruthy();
+  });
+
+  it('revalidates when another tab announces a published product', async () => {
+    listCategories.mockResolvedValue({ data: [] });
+    listProducts.mockResolvedValueOnce({ data: [] });
+
+    renderAt('/store');
+    expect(await screen.findByText('No products found.')).toBeTruthy();
+
+    listProducts.mockResolvedValue({
+      data: [{ id: 3, slug: 'fresh-tee', title: 'Fresh Tee', price: '19.00' }],
+    });
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'atelnyo:store-catalog-changed', newValue: '1',
+      }));
+    });
+
+    expect(await screen.findByText('Fresh Tee')).toBeTruthy();
   });
 
   it('requests the page from the URL and disables Next on the last page', async () => {

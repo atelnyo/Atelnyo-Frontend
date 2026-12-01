@@ -8,7 +8,10 @@
  *
  * The last successful page for each query lives here, so the products paint
  * immediately and the request still runs to refresh prices/stock in the
- * background (stale-while-revalidate). In-memory on purpose, like
+ * background (stale-while-revalidate). The listing also revalidates on
+ * ``focus`` / ``visibilitychange`` / ``pageshow`` and on a short poll, so a
+ * product published while the page is open shows up without a reload.
+ * In-memory on purpose, like
  * ``productCache``: nothing is written to disk, private-mode browsers are
  * unaffected, and only public catalogue rows are stored — never orders,
  * addresses or account data.
@@ -48,4 +51,40 @@ export function clearCatalog() {
   cache.clear();
 }
 
-export default { readCatalog, rememberCatalog, clearCatalog };
+// ── "A product was just published" ─────────────────────────────────────
+// A shopper who already has /store open must not need a reload to see a
+// newly published product. Same-origin tabs are told through a localStorage
+// write: the `storage` event only fires in the OTHER tabs, which is exactly
+// the audience (the publishing tab itself already navigates to the product).
+// Nothing is cached here — subscribers revalidate their own listing.
+const CHANGE_KEY = 'atelnyo:store-catalog-changed';
+
+export function notifyCatalogChanged() {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(CHANGE_KEY, String(Date.now()));
+  } catch {
+    // Private mode / storage disabled: the visibility poll still refreshes.
+  }
+}
+
+/** Run ``handler`` when another tab announces a catalogue change. */
+export function subscribeCatalogChanged(handler) {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  const onStorage = (event) => {
+    if (event.key === CHANGE_KEY) {
+      handler();
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}
+
+export default {
+  readCatalog, rememberCatalog, clearCatalog,
+  notifyCatalogChanged, subscribeCatalogChanged,
+};

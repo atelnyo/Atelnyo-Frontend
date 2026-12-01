@@ -45,6 +45,7 @@ import PrintifyImportPanel from './PrintifyImportPanel';
 import styles from './editor.module.css';
 import { inlineText } from '../../../utils/inlineI18n';
 import { buildCategoryOptions, categoryPayloadValue } from './categoryOptions';
+import { notifyCatalogChanged } from '../../../store/catalogCache';
 
 // Split a textarea into a clean list: one entry per non-empty line.
 const linesToList = (text) =>
@@ -190,62 +191,102 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
     return items;
   }, [form.title, form.price, form.image_url, form.download_url, form.kind, isHt]);
 
+  // One write at a time. The debounced autosave (2.2 s) can still be in
+  // flight when the seller clicks Publish; without this, the two PATCHes
+  // race and the older one — carrying ``is_active: false`` — can land last,
+  // which is exactly "I pressed Publish and it stayed a draft".
+  const saveInFlight = useRef(null);
+
   const doSave = useCallback(async (publish) => {
-    const errs = validate();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setSaveState('dirty');
-      showToast?.(isHt ? 'Gen jaden ki pa konplè — tcheke yo.' : inlineText(lang, 'Some fields are incomplete — check them.'), 'circle-exclamation');
-      return false;
+    if (saveInFlight.current) {
+      await saveInFlight.current.catch(() => {});
     }
-    setErrors({});
-    setSaveState('saving');
-    const payload = {
-      title: form.title.trim(),
-      description: form.description.trim() || undefined,
-      tags: parseHashtags(form.hashtags),
-      price: Number(form.price),
-      category: categoryPayloadValue(form.category_id),
-      image_url: form.image_url.trim() || undefined,
-      gallery: form.gallery,
-      kind: form.kind || 'digital',
-      is_active: publish ?? form.is_active,
-      // Kind-specific fields (backend accepts these on any kind).
-      // Empty string / null clear the field — undefined would silently
-      // keep the previous value on PUT.
-      download_url: form.kind === 'digital' ? form.download_url.trim() : '',
-      stock: form.kind === 'physical' ? (form.stock === '' ? null : Number(form.stock)) : undefined,
-      compare_at_price: form.compare_at_price === '' ? null : Number(form.compare_at_price),
-      highlights: linesToList(form.highlights),
-      technical_details: linesToList(form.technical_details),
+    const runSave = async () => {
+      const errs = validate();
+      if (Object.keys(errs).length > 0) {
+        setErrors(errs);
+        setSaveState('dirty');
+        showToast?.(isHt ? 'Gen jaden ki pa konplè — tcheke yo.' : inlineText(lang, 'Some fields are incomplete — check them.'), 'circle-exclamation');
+        return false;
+      }
+      setErrors({});
+      setSaveState('saving');
+      const payload = {
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        tags: parseHashtags(form.hashtags),
+        price: Number(form.price),
+        category: categoryPayloadValue(form.category_id),
+        image_url: form.image_url.trim() || undefined,
+        gallery: form.gallery,
+        kind: form.kind || 'digital',
+        is_active: publish ?? form.is_active,
+        // Kind-specific fields (backend accepts these on any kind).
+        // Empty string / null clear the field — undefined would silently
+        // keep the previous value on PUT.
+        download_url: form.kind === 'digital' ? form.download_url.trim() : '',
+        stock: form.kind === 'physical' ? (form.stock === '' ? null : Number(form.stock)) : undefined,
+        compare_at_price: form.compare_at_price === '' ? null : Number(form.compare_at_price),
+        highlights: linesToList(form.highlights),
+        technical_details: linesToList(form.technical_details),
+      };
+      try {
+        let saved;
+        if (savedIdRef.current) {
+          saved = await marketplaceService.update(savedIdRef.current, payload);
+        } else {
+          const res = await api.post('marketplace/products/', payload);
+          saved = res.data;
+        }
+        if (saved?.id) savedIdRef.current = saved.id;
+        setHasSaved(true);
+        // Other Store tabs in this browser revalidate at once; shoppers on
+        // other devices pick it up on their next focus / poll (StoreListPage).
+        if (saved?.is_active) {
+          notifyCatalogChanged();
+        }
+        if (typeof saved?.is_active === 'boolean') {
+          setForm((f) => ({ ...f, is_active: saved.is_active }));
+        }
+        // Publish is a STATE, not a request: if the write that carried
+        // ``is_active: true`` came back inactive, say it out loud instead of
+        // leaving a green badge on a draft.
+        if (publish === true && saved?.id && saved.is_active !== true) {
+          setSaveState('saved');
+          setDirty(false);
+          dirtyRef.current = false;
+          showToast?.(
+            isHt
+              ? 'Sèvè a pa pibliye pwodwi a — li rete bouyon.'
+              : inlineText(lang, 'The server kept the product as a draft.'),
+            'circle-exclamation',
+          );
+          return false;
+        }
+        dirtyRef.current = false;
+        setDirty(false);
+        setSaveState('saved');
+        onSaved?.();
+        return true;
+      } catch (err) {
+        const detail = err?.response?.data?.detail || err?.response?.data?.title?.[0]
+          || err?.message
+          || (isHt ? 'Pa t kapab sove pwodwi a.' : inlineText(lang, 'Could not save the product.'));
+        setSaveState('error');
+        showToast?.(detail, 'circle-exclamation');
+        return false;
+      }
     };
+    const request = runSave();
+    saveInFlight.current = request;
     try {
-      let saved;
-      if (savedIdRef.current) {
-        saved = await marketplaceService.update(savedIdRef.current, payload);
-      } else {
-        const res = await api.post('marketplace/products/', payload);
-        saved = res.data;
+      return await request;
+    } finally {
+      if (saveInFlight.current === request) {
+        saveInFlight.current = null;
       }
-      if (saved?.id) savedIdRef.current = saved.id;
-      setHasSaved(true);
-      if (typeof saved?.is_active === 'boolean') {
-        setForm((f) => ({ ...f, is_active: saved.is_active }));
-      }
-      dirtyRef.current = false;
-      setDirty(false);
-      setSaveState('saved');
-      onSaved?.();
-      return true;
-    } catch (err) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.title?.[0]
-        || err?.message
-        || (isHt ? 'Pa t kapab sove pwodwi a.' : inlineText(lang, 'Could not save the product.'));
-      setSaveState('error');
-      showToast?.(detail, 'circle-exclamation');
-      return false;
     }
-  }, [form, validate, isHt, showToast, onSaved]);
+  }, [form, validate, isHt, showToast, onSaved, lang]);
 
   // ─── Debounced autosave after the product exists ─────────────────────
   useEffect(() => {
@@ -262,7 +303,12 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
   }, []);
 
   const handleSaveDraft = useCallback(() => { doSave(false); }, [doSave]);
-  const handlePublish = useCallback(() => { doSave(true); }, [doSave]);
+  // Deliberately not gated on ``saveState``: the click must queue behind an
+  // in-flight autosave, never be dropped by the toolbar.
+  const handlePublish = useCallback(async () => {
+    const ok = await doSave(true);
+    return ok;
+  }, [doSave]);
 
   // ─── Variant sync (real create/update/delete on the backend) ───────
   const syncVariants = useCallback(async () => {

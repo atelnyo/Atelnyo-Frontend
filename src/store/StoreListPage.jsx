@@ -5,7 +5,14 @@ import SEOHead from '../components/shared/SEOHead';
 import ProductCard from './ProductCard';
 import { clearRecentlyViewed, loadRecentlyViewed } from './recentlyViewed';
 import { prefetchProductRoute } from './prefetchProductRoute';
-import { readCatalog, rememberCatalog } from './catalogCache';
+import {
+  readCatalog, rememberCatalog, subscribeCatalogChanged,
+} from './catalogCache';
+
+// How long an open Store page may go without asking the API again. Short
+// enough that a product published after the shopper arrived is visible on
+// its own, long enough to stay invisible in the network panel.
+const LIVE_REFRESH_MS = 45 * 1000;
 
 const SORT_OPTIONS = [
   { value: '', label: 'Default' },
@@ -100,6 +107,40 @@ export default function StoreListPage() {
   const catalogKey = `${categorySlug}|${q}|${catId ?? ''}|${kind}|${ordering}|${page}`;
   const [products, setProducts] = useState({ key: '', status: 'loading', items: [], count: null, hasNext: false });
 
+  // Live catalogue: a product published while /store is open must reach the
+  // shopper without a reload. The listing revalidates when the tab comes back
+  // into view (focus, visibilitychange, bfcache pageshow), when another tab
+  // announces a publish, and on a slow poll while it stays visible. Deliberately
+  // NOT part of ``requestKey``: a refresh must not swap the grid back to
+  // skeletons, only replace the rows when the response lands.
+  const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    const visible = () => typeof document === 'undefined'
+      || document.visibilityState !== 'hidden';
+    const refresh = () => {
+      if (visible()) {
+        setRefreshTick((tick) => tick + 1);
+      }
+    };
+    const onVisibility = () => {
+      if (visible()) {
+        refresh();
+      }
+    };
+    const timer = setInterval(refresh, LIVE_REFRESH_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    const unsubscribe = subscribeCatalogChanged(refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      unsubscribe();
+    };
+  }, []);
+
   useEffect(() => {
     // Only a /store/categories/<slug> URL actually needs the category id.
     // Waiting for the category list before asking for products put a second
@@ -173,7 +214,10 @@ export default function StoreListPage() {
     return () => {
       cancelled = true;
     };
-  }, [q, categorySlug, catStatus, catId, kind, ordering, page, retryTick, requestKey, catalogKey]);
+  }, [
+    q, categorySlug, catStatus, catId, kind, ordering, page,
+    retryTick, refreshTick, requestKey, catalogKey,
+  ]);
 
   const updateParams = (changes) => {
     const next = new URLSearchParams(params);
