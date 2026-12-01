@@ -1089,7 +1089,7 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
                         {t('webhook id', 'id webhook')}:{' '}
                         <code>
                           {paypalHealth?.webhook?.id_masked
-                            ? `${paypalHealth.webhook.id_masked}${paypalHealth.webhook.id_looks_valid ? '' : ` (${t('not a WH- id', 'pa yon id WH-')})`}`
+                            ? `${paypalHealth.webhook.id_masked}${paypalHealth.webhook.id_looks_valid ? '' : ` (${t('not shaped like a webhook id', 'pa gen fòm yon id webhook')})`}`
                             : t('not set', 'pa mete')}
                         </code>
                         {' · '}
