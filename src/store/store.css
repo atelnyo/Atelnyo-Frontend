@@ -93,7 +93,10 @@
   background: #fff; color: #1b2a4a; font: inherit;
 }
 .store-toolbar__search .store-btn { height: 36px; padding: 0 14px; white-space: nowrap; }
-@media (max-width: 640px) {
+/* Below ~960px the sort/type selects no longer fit comfortably beside the
+   search field (the field dropped to ~250px at 900px), so the field takes
+   its own row instead of squeezing the meta controls. */
+@media (max-width: 960px) {
   .store-toolbar__search { flex-basis: 100%; }
 }
 .store-pager { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 24px 0; }
@@ -115,10 +118,15 @@
   .store-auth { padding: 12px; }
   .store-auth__card, .store-account { padding: 18px; }
 }
-.store-auth__form { display: grid; gap: 16px; }
-.store-auth__form label { display: grid; gap: 6px; font-weight: 600; }
+.store-auth__form { display: grid; gap: 16px; min-width: 0; }
+/* A grid item's automatic minimum size comes from the input's intrinsic
+   width; on a 360px phone the track grew to 341px and pushed the whole
+   page 12px sideways. min-width: 0 + width: 100% keeps the field inside
+   the card at every width. */
+.store-auth__form label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
 .store-auth__form input {
-  height: 44px; padding: 0 12px; border: 1px solid var(--store-border); border-radius: 8px; font: inherit;
+  height: 44px; width: 100%; min-width: 0; padding: 0 12px;
+  border: 1px solid var(--store-border); border-radius: 8px; font: inherit;
 }
 .store-auth__error { color: var(--store-danger); margin: 0; }
 .store-account dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 20px; }
@@ -221,7 +229,9 @@
 
 .store-grid {
   list-style: none; margin: 0; padding: 0; display: grid; gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  /* 200px keeps the card footer wide enough for "Add to cart" and
+     "Buy now" side by side; at 180px they always had to stack. */
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
 }
 .store-recent { margin: 22px 0 28px; }
 .store-recent__head {
@@ -254,7 +264,8 @@
   padding: 0;
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  /* Matches .store-grid so the skeleton does not reflow when cards land. */
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
 }
 .store-skeleton-card {
   border: 1px solid var(--store-border);
@@ -368,8 +379,15 @@
 }
 .store-card__add:hover:not(:disabled) { background: #0f2040; color: #fff; }
 .store-card__add:disabled { opacity: 0.5; cursor: not-allowed; }
-.store-card__actions { display: flex; gap: 8px; margin: 0 12px 14px; }
-.store-card__actions .store-card__add { flex: 1 1 0; width: auto; margin: 0; }
+/* Two buttons in the card footer must never break a label mid-phrase.
+   At laptop widths the column can be ~185px wide, leaving ~160px for the
+   pair — narrower than "Add to cart" + "Buy now" side by side. Let them
+   wrap onto two full-width rows instead of squeezing to one word a line. */
+.store-card__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 12px 14px; }
+.store-card__actions .store-card__add {
+  flex: 1 1 84px; width: auto; margin: 0;
+  padding: 10px 8px; font-size: 0.85rem; white-space: nowrap;
+}
 .store-card__add--buy { background: #0f2040; color: #fff; border-color: #0f2040; }
 .store-card__add--buy:hover { background: #1b3a66; border-color: #1b3a66; }
 
@@ -391,9 +409,18 @@
 .store-product__stock { color: var(--store-muted); margin: 0 0 12px; }
 .store-product__desc { line-height: 1.5; }
 .store-field { display: grid; gap: 6px; margin: 12px 0; max-width: 240px; }
-.store-field input, .store-field select {
-  padding: 10px 44px 10px 14px; border: 1px solid var(--store-border); border-radius: 8px; font: inherit;
+.store-field input, .store-field select, .store-field textarea {
+  padding: 10px 14px; border: 1px solid var(--store-border); border-radius: 8px; font: inherit;
   background: #fff; color: var(--store-navy);
+  min-height: 44px;
+  width: 100%;
+  line-height: 1.4;
+}
+/* The chevron belongs to the native picker only: applying it to every
+   .store-field control put a dropdown arrow inside the review "Title"
+   text input, which then looked like a select you could not open. */
+.store-field select {
+  padding-right: 44px;
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -401,9 +428,6 @@
   background-position: right 12px center;
   background-repeat: no-repeat;
   background-size: 1.25rem 1.25rem;
-  min-height: 44px;
-  width: 100%;
-  line-height: 1.4;
 }
 .store-field select:hover {
   border-color: #b8bec9;
@@ -430,14 +454,30 @@
 .store-header__toggle { display: none; }
 .store-header__menu { display: flex; gap: 12px; list-style: none; margin: 0; padding: 0; }
 .store-header__menu a { color: inherit; text-decoration: none; }
+@media (min-width: 901px) {
+  /* The account icon and the Sign out pill in .store-header__actions
+     already carry these actions; repeating them in the nav row crowded
+     the laptop header and squeezed the search field. */
+  .store-header__nav-account, .store-header__nav-signout { display: none; }
+}
+/* Up to 900px the inline nav no longer fits beside the brand, so the header
+   switches to the compact layout: brand/Menu/actions on one row and the
+   search field across the full width below. Without this the search input
+   collapsed to a 0px circle on phones and the nav/actions split across
+   rows unpredictably on tablets. */
+@media (max-width: 900px) {
+  .store-header { flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+  .store-header__search { order: 3; flex: 1 1 100%; }
+  .store-header__actions { margin-left: auto; padding-left: 8px; }
+  .store-header__toggle { display: inline-flex; }
+  /* Anchored to the Menu button's left edge: right: 0 put the 160px panel
+     62px off the left of a 390px screen, clipping it. */
+  .store-header__menu { display: none; position: absolute; left: 0; right: auto; top: 100%; z-index: 20; flex-direction: column; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; min-width: 180px; box-shadow: 0 8px 24px rgba(27, 42, 74, 0.12); }
+  .store-header__menu.is-open { display: flex; }
+}
 @media (max-width: 640px) {
-  .store-header { flex-wrap: nowrap; gap: 8px; padding: 12px 16px; }
   .store-header__brand { display: none; }
   .store-listing__title { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; font-size: 1.5rem; margin: 0 0 16px; }
-  .store-header__search { flex: 1 1 auto; }
-  .store-header__toggle { display: inline-flex; }
-  .store-header__menu { display: none; position: absolute; right: 0; top: 100%; z-index: 20; flex-direction: column; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; min-width: 160px; box-shadow: 0 8px 24px rgba(27, 42, 74, 0.12); }
-  .store-header__menu.is-open { display: flex; }
 }
 
 /* Product detail (Store-only). Estimates from the visual spec; refine by screenshot. */
@@ -469,7 +509,14 @@
 .store-product__pricebox .store-product__price { font-size: 2rem; font-weight: 700; color: var(--store-navy); margin: 0; }
 .store-product__compare { color: var(--store-muted); margin: 0; }
 .store-product__buy { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-bottom: 8px; }
-.store-product__buy .store-buy { flex: 1 1 160px; justify-content: center; }
+.store-product__buy .store-buy { flex: 1 1 160px; justify-content: center; white-space: nowrap; }
+/* On a phone two 160px buttons leave too little room for the icon plus
+   "ADD TO CART", which broke into two lines inside the button; stack them
+   full-width instead. */
+@media (max-width: 560px) {
+  .store-product__buy { flex-direction: column; }
+  .store-product__buy .store-buy { flex: 1 1 auto; width: 100%; }
+}
 .store-buy {
   display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 22px;
   border: 0; border-radius: 4px; background: #4a6f8f; color: #fff; font: inherit;
@@ -542,7 +589,10 @@
 .store-gallery__arrow:disabled { opacity: 0.4; cursor: not-allowed; }
 .store-gallery__arrow--prev { left: 8px; }
 .store-gallery__arrow--next { right: 8px; }
-.store-product__stage .store-product__main { height: auto; min-height: 400px; max-height: none; aspect-ratio: auto; object-fit: contain; background: #fff; border-radius: 0; margin-top: 0; }
+/* No height floor: a min-height taller than the picture letterboxed it into
+   white bands above and below (worst on phones). The stage now matches the
+   image height exactly. */
+.store-product__stage .store-product__main { height: auto; min-height: 0; max-height: none; aspect-ratio: auto; object-fit: contain; background: #fff; border-radius: 0; margin-top: 0; }
 .store-thumbs-wrap { position: relative; margin-top: 12px; }
 .store-thumbs { overflow-x: auto; flex-wrap: nowrap; gap: 10px; padding: 2px 0; }
 .store-thumbs li { flex: 0 0 auto; }
@@ -609,9 +659,10 @@
 @media (prefers-reduced-motion: reduce) {
   .store-paypal-loading__button { animation: none; background: #f1f3f6; }
 }
-.store-guest { display: grid; gap: 12px; margin: 16px 0; background: #fff; border-radius: 12px; padding: 16px; }
-.store-guest label { display: grid; gap: 6px; font-weight: 600; color: var(--store-navy); }
+.store-guest { display: grid; gap: 12px; margin: 16px 0; background: #fff; border-radius: 12px; padding: 16px; min-width: 0; }
+.store-guest label { display: grid; gap: 6px; font-weight: 600; color: var(--store-navy); min-width: 0; }
 .store-guest input {
+  width: 100%; min-width: 0;
   padding: 10px 12px; border: 1px solid var(--store-border); border-radius: 8px; font: inherit; font-weight: 400;
 }
 

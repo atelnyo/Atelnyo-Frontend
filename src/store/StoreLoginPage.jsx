@@ -6,6 +6,10 @@ import { safeNextPath } from '../utils/safeNextPath';
 import { applyTokenPair } from '../services/api';
 import useGoogleAuth from '../components/auth/useGoogleAuth';
 import { isStoreOnly } from '../services/platformMode';
+// This page renders outside StoreLayout (no header/footer), so it has to
+// load the Store stylesheet itself — without it the sign-in form appeared
+// as raw HTML on the app's background.
+import './store.css';
 
 export default function StoreLoginPage() {
   const user = useAuthStore((s) => s.user);

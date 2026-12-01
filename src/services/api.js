@@ -424,7 +424,12 @@ api.interceptors.response.use(
     // the banner stayed hidden, and the server already told us it is down.
     const declaredCode = error.response?.data?.code
       || (error.response?.data?.detail === 'database_error' ? 'database_error' : '');
-    if (status === 503 && declaredCode) {
+    // Store-only mode answers 503 for every closed module — that is the owner
+    // deliberately closing the platform, not an outage. The Store's own reads
+    // stay open, so counting these would trip the breaker after four closed
+    // endpoints and replace the shop with "service is not responding".
+    const storeOnlyClosure = declaredCode === 'platform_store_only';
+    if (status === 503 && declaredCode && !storeOnlyClosure) {
       declareOutage({
         code: declaredCode,
         retryAfterSeconds: Number(error.response?.headers?.['retry-after']) || 0,
@@ -432,7 +437,7 @@ api.interceptors.response.use(
     }
 
     // Feed the outage breaker (ignores 401/404/429/cancelled requests).
-    noteFailure(error);
+    if (!storeOnlyClosure) noteFailure(error);
 
     // Phase 12: Log request failure with correlation ID
     const duration = Date.now() - (original?.metadata?.startTime || Date.now());
