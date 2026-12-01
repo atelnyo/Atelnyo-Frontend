@@ -616,6 +616,7 @@ const MODE_CACHE_TTL_SECONDS = 15;
 const STORE_ONLY_ALLOWED_PATHS = [
   '/store',
   '/global',
+  '/legal',
   '/business/orders',
   '/sheet/admin',
   '/api/',
