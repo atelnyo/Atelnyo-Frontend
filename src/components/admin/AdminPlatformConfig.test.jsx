@@ -7,6 +7,7 @@ const list = vi.fn();
 const update = vi.fn();
 const test = vi.fn();
 const paypalHealth = vi.fn();
+const paypalWebhookCheck = vi.fn();
 
 vi.mock('../../services/api', () => ({
   adminPlatformConfigService: {
@@ -16,6 +17,7 @@ vi.mock('../../services/api', () => ({
     remove: vi.fn(),
     test: (...args) => test(...args),
     paypalHealth: (...args) => paypalHealth(...args),
+    paypalWebhookCheck: (...args) => paypalWebhookCheck(...args),
   },
 }));
 
@@ -63,6 +65,41 @@ describe('AdminPlatformConfig', () => {
     paypalHealth.mockReset().mockResolvedValue({
       data: { mode: 'live', last_failure: null, last_success: null },
     });
+    paypalWebhookCheck.mockReset();
+  });
+
+  it('tests the webhook endpoint from the payments card', async () => {
+    paypalHealth.mockResolvedValue({
+      data: {
+        mode: 'live', last_failure: null, last_success: null,
+        webhook: {
+          path: '/api/checkout/paypal/webhook/',
+          endpoint: 'https://api.test/api/checkout/paypal/webhook/',
+          id_set: true,
+          id_masked: 'WH-…456789',
+          id_looks_valid: true,
+          events_total: 3,
+          events_last_7d: 1,
+        },
+      },
+    });
+    paypalWebhookCheck.mockResolvedValue({
+      data: { ok: true, http_status: 400, detail: 'The endpoint answered 400 to an unsigned probe.' },
+    });
+    list.mockResolvedValue({
+      data: { results: PAGE_ONE, count: PAGE_ONE.length, next: null },
+    });
+
+    render(<AdminPlatformConfig lang="en" />);
+
+    // The endpoint and the id shape are visible without running anything.
+    const testButton = await screen.findByRole('button', { name: /Test webhook/i });
+    expect(screen.getByText('https://api.test/api/checkout/paypal/webhook/')).toBeTruthy();
+
+    fireEvent.click(testButton);
+
+    await waitFor(() => expect(paypalWebhookCheck).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/answered 400 to an unsigned probe/i)).toBeTruthy();
   });
 
   it('loads every page so the PayPal environment switch is reachable', async () => {

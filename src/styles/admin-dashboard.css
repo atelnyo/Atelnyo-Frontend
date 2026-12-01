@@ -1959,6 +1959,23 @@ body.dark-mode .ad-spot-kyc-grid div strong {
   touch-action: manipulation;
 }
 
+/* "Test webhook" — a self-probe of the endpoint PayPal must reach. */
+.ad-cfg-paypal-health-check {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.ad-cfg-paypal-health-check:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 body.dark-mode .ad-cfg-paypal-health {
   background: rgba(255, 255, 255, 0.04);
   color: #86efac;

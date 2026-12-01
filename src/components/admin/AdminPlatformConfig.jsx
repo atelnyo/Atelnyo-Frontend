@@ -213,6 +213,8 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
   const [descEditingKey, setDescEditingKey] = useState(null);
   const [descSavingKey, setDescSavingKey] = useState(null);
   const [paypalHealth, setPaypalHealth] = useState(null);
+  const [webhookCheck, setWebhookCheck] = useState(null);
+  const [webhookBusy, setWebhookBusy] = useState(false);
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -277,6 +279,28 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
       .catch(() => { if (!cancelled) { setPaypalHealth(null); } });
     return () => { cancelled = true; };
   }, [reloadKey]);
+
+  // "Does the webhook answer?" — the only proof available without PayPal
+  // sending a signed delivery. A correct endpoint answers 400 to an unsigned
+  // probe, which is exactly what this reports.
+  const runWebhookCheck = async () => {
+    setWebhookBusy(true);
+    setWebhookCheck(null);
+    try {
+      const resp = await adminPlatformConfigService.paypalWebhookCheck();
+      setWebhookCheck(resp?.data || null);
+    } catch {
+      setWebhookCheck({
+        ok: false,
+        detail: t(
+          'The check could not run. Reload the page and try again.',
+          'Tès la pa t kapab kouri. Rechaje paj la epi eseye ankò.',
+        ),
+      });
+    } finally {
+      setWebhookBusy(false);
+    }
+  };
 
   // Rows whose key is not part of any CONFIG_GROUP (custom keys added
   // via the "Add Key" form) still need a home — they render in their
@@ -1061,6 +1085,43 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
                           ? relativeTime(paypalHealth.last_success.at, isHt)
                           : t('never', 'pa janm')}
                       </p>
+                      <p className="ad-cfg-paypal-health-meta">
+                        {t('webhook id', 'id webhook')}:{' '}
+                        <code>
+                          {paypalHealth?.webhook?.id_masked
+                            ? `${paypalHealth.webhook.id_masked}${paypalHealth.webhook.id_looks_valid ? '' : ` (${t('not a WH- id', 'pa yon id WH-')})`}`
+                            : t('not set', 'pa mete')}
+                        </code>
+                        {' · '}
+                        {t('events', 'evènman')}: {paypalHealth?.webhook?.events_total ?? 0}
+                        {' ('}{t('last 7d', '7 dènye jou')}: {paypalHealth?.webhook?.events_last_7d ?? 0}{')'}
+                      </p>
+                      <p className="ad-cfg-paypal-health-detail">
+                        {paypalHealth?.webhook?.endpoint || paypalHealth?.webhook?.path || ''}
+                      </p>
+                      <div className="ad-cfg-paypal-health-head">
+                        <button
+                          type="button"
+                          className="ad-cfg-paypal-health-check"
+                          onClick={runWebhookCheck}
+                          disabled={webhookBusy}
+                        >
+                          <i className="fas fa-plug" aria-hidden="true" />
+                          {' '}
+                          {webhookBusy
+                            ? t('Checking…', 'Ap verifye…')
+                            : t('Test webhook', 'Teste webhook')}
+                        </button>
+                      </div>
+                      {webhookCheck && (
+                        <p
+                          className={`ad-cfg-paypal-health-meta${webhookCheck.ok ? '' : ' is-failed'}`}
+                          role="status"
+                        >
+                          {webhookCheck.ok ? '✅ ' : '⚠️ '}
+                          {webhookCheck.detail}
+                        </p>
+                      )}
                     </div>
                   )}
                   <div className="ad-cfg-list">

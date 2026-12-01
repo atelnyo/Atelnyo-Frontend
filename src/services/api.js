@@ -1892,6 +1892,11 @@ export const adminPlatformConfigService = {
   // failure (environment + PayPal's own reason) and the last success, so the
   // panel can show why a real checkout died without anyone opening the log.
   paypalHealth: () => api.get('admin/platform-config/paypal-health/'),
+  // POST /api/admin/platform-config/paypal-webhook-check/ — proves the URL
+  // answers at all (DNS/TLS, route, Store-only gate, signature gate) and
+  // reports the ledger. PayPal offers no API to send a signed test delivery,
+  // so this is the closest thing to "is the webhook alive?".
+  paypalWebhookCheck: () => api.post('admin/platform-config/paypal-webhook-check/'),
 };
 
 // ─── Events (Phase 34) ──────────────────────────────────────────────────

@@ -426,7 +426,12 @@ export default function StoreOrderDetailPage() {
               <h2>Complete your payment</h2>
               <p className="store-order__hint">
                 This order is still waiting for payment. Your items are reserved —
-                resume checkout to pay for this same order.
+                resume checkout to pay for this same order. Nothing has been
+                charged yet, and cancelling it releases the reserved stock.
+              </p>
+              <p className="store-order__hint">
+                A paid order is kept as your receipt, which is why orders are
+                never deleted — cancelling is the way to close one.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
                 <Link
