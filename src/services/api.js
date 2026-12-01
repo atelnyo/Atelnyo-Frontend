@@ -271,11 +271,24 @@ function _retryDelay(attempt) {
  * Retry-aware GET — retries transient failures up to RETRY_MAX times.
  * Use for non-critical data fetches where resilience matters.
  */
-export async function retryGet(url, params, { retries = RETRY_MAX } = {}) {
+export async function retryGet(url, params, {
+  retries = RETRY_MAX,
+  timeout,
+  skipServiceBreaker = false,
+} = {}) {
+  // ``skipServiceBreaker`` exists for reads that ARE the product: when the
+  // Store listing is the whole page, a breaker tripped by some unrelated
+  // request must not answer "the service is not responding" on its behalf —
+  // the request itself is the only honest test of whether the shop is up.
+  const config = {
+    params,
+    ...(timeout ? { timeout } : {}),
+    ...(skipServiceBreaker ? { skipServiceBreaker: true } : {}),
+  };
   let lastErr;
   for (let i = 0; i <= retries; i++) {
     try {
-      return await api.get(url, { params });
+      return await api.get(url, config);
     } catch (err) {
       lastErr = err;
       // The breaker already decided the API is gone — retrying only adds

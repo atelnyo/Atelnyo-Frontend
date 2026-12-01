@@ -3,7 +3,27 @@
  * All prices, stock and totals come from the backend; this module never
  * computes authoritative values.
  */
-import api from '../services/api';
+import api, { retryGet } from '../services/api';
+
+// The two reads that ARE the storefront's first screen (the listing and a
+// product page) get the resilient path:
+//
+//   • retries — the first visit after a quiet period wakes the API (Render
+//     spins the service down), and the waking requests come back as
+//     timeouts or 502/503/504 before the process is ready. Every other
+//     module retries transient failures; the shop had no retry at all, so
+//     the very first shopper saw "Products could not be loaded" and had to
+//     press Try again themselves.
+//   • 20s per attempt — long enough for a warm request, short enough that a
+//     hung cold start is abandoned and retried inside one page load.
+//   • skipServiceBreaker — the global breaker fast-fails reads after a few
+//     failures elsewhere. Applied to the Store it would answer for the
+//     shop's own request without ever trying it.
+const STORE_FIRST_SCREEN = Object.freeze({
+  retries: 2,
+  timeout: 20000,
+  skipServiceBreaker: true,
+});
 
 function guestHeaders(guestToken) {
   return guestToken ? { headers: { 'X-Guest-Order-Token': guestToken } } : undefined;
@@ -28,12 +48,13 @@ function currentLanguage() {
 }
 
 export const storeService = {
-  listProducts: (params) => api.get('marketplace/products/', { params }),
+  listProducts: (params) => retryGet('marketplace/products/', params, STORE_FIRST_SCREEN),
   listCategories: (signal) => api.get('categories/', {
     params: { scope: 'product' },
     ...(signal ? { signal } : {}),
   }),
-  getProduct: (slugOrId) => api.get(`marketplace/products/${encodeURIComponent(slugOrId)}/`),
+  getProduct: (slugOrId) =>
+    retryGet(`marketplace/products/${encodeURIComponent(slugOrId)}/`, undefined, STORE_FIRST_SCREEN),
   // Up to 8 live products related by category (seller fallback).
   listRelated: (id) => api.get(`marketplace/products/${encodeURIComponent(id)}/related/`),
   // One seller's live catalog (the catalog API filters on seller username).
