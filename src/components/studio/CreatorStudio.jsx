@@ -26,6 +26,7 @@
  */
 import React, { useEffect, useState, useCallback } from 'react';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { isStoreOnly } from '../../services/platformMode';
 import useSafeNavigate from '../../hooks/useSafeNavigate';
 import { translations } from '../../data/translations';
 import { creatorProfileService } from '../../services/api';
@@ -166,6 +167,21 @@ const SIDEBAR_CATEGORIES = [
 const SIDEBAR_SECTIONS = SIDEBAR_CATEGORIES.flatMap((cat) => cat.items);
 const STUDIO_SECTION_IDS = SIDEBAR_SECTIONS.map((section) => section.id);
 
+// Store-only mode: the platform is closed, so Studio offers exactly the
+// surface that is still live — the products the Store sells. Every other
+// section would render a page whose API answers 503.
+const STORE_ONLY_SECTION_ID = 'products';
+
+function studioCategories(storeOnly) {
+  if (!storeOnly) return SIDEBAR_CATEGORIES;
+  return SIDEBAR_CATEGORIES
+    .map((category) => ({
+      ...category,
+      items: category.items.filter((section) => section.id === STORE_ONLY_SECTION_ID),
+    }))
+    .filter((category) => category.items.length > 0);
+}
+
 // Last studio section + media sub-tab, kept in localStorage so a refresh
 // (or a return visit without ?section=) reopens the same place.
 const STUDIO_NAV_KEY = 'studio_nav';
@@ -203,6 +219,8 @@ export default function CreatorStudio({ lang = 'en', showToast, user }) {
   const navigate = useSafeNavigate();
   const t = translations?.[lang] || translations?.en || {};
   const identity = getUserIdentity(user);
+  // Store-only: the platform is closed, so Studio offers only Products.
+  const storeOnlyMode = isStoreOnly();
   // Deep-link contract:
   //   /studio/<section>          canonical path route (shareable; Back works)
   //   /sheet/studio?section=<id> legacy links (Help, activity feed, CTAs)
@@ -242,6 +260,16 @@ export default function CreatorStudio({ lang = 'en', showToast, user }) {
     setUnknownSection(next.unknown);
     if (!next.unknown) setActiveSection(next.section);
   }, [requestedSection, routeParams.section, searchParams]);
+
+  // Store-only mode has exactly one section: a deep link, a saved section or
+  // a Back navigation to anything else lands on Products instead of opening a
+  // page whose API is closed.
+  useEffect(() => {
+    if (storeOnlyMode && activeSection !== STORE_ONLY_SECTION_ID) {
+      setActiveSection(STORE_ONLY_SECTION_ID);
+      setUnknownSection(false);
+    }
+  }, [storeOnlyMode, activeSection]);
 
   // Keep the address in step with the open section. Writes are `replace`
   // (settling state must not flood history); a user click goes through
@@ -707,7 +735,7 @@ export default function CreatorStudio({ lang = 'en', showToast, user }) {
           </div>
 
           <ul className={styles.nav} role="tablist" aria-label="Studio sections">
-            {SIDEBAR_CATEGORIES.map((category) => (
+            {studioCategories(storeOnlyMode).map((category) => (
               <li key={category.id} className={styles.navCategory} role="presentation">
                 <div className={styles.navCategoryLabel}>
                   {lang === 'ht' ? category.labelHt : category.label}

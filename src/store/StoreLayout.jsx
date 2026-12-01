@@ -98,23 +98,33 @@ export default function StoreLayout() {
             )}
             {/* Store-only mode: "/" redirects here, so "Back to Atelnyo"
                 would be a dead loop. Staff get the panel they need to turn
-                the switch back off; everyone else gets the status page. */}
+                the switch back off; everyone else gets the status page.
+                The panel link goes to SHEETS.ADMIN_DASHBOARD: the bare
+                /sheet/admin matches no route, so it fell through to
+                CatchAllRoute → /404 → back to /store and looked dead. */}
             {isStoreOnly() ? (
               (user?.is_staff || user?.is_superuser) ? (
-                <li><Link to="/sheet/admin" onClick={() => setMenuOpen(false)}>Admin panel</Link></li>
+                // Staff land in the Store-only workspace: products (Studio,
+                // scoped to Products) and the switch that reopens the
+                // platform. The full dashboard is mostly dead in this mode,
+                // so offering it as the first door would look broken.
+                <li><Link to="/store/manage" onClick={() => setMenuOpen(false)}>Manage store</Link></li>
               ) : (
                 <li><Link to="/global" onClick={() => setMenuOpen(false)}>Platform status</Link></li>
               )
             ) : (
               <li><Link to="/" onClick={() => setMenuOpen(false)}>Back to Atelnyo</Link></li>
             )}
-            <li>
+            {/* Desktop already shows these as header actions (the account
+                icon and the "Sign out" pill), so the duplicate links are
+                hidden at >=641px and kept for the mobile menu. */}
+            <li className="store-header__nav-account">
               <Link to={user ? '/account' : '/store/login'} onClick={() => setMenuOpen(false)}>
                 {user ? 'Account' : 'Sign in'}
               </Link>
             </li>
             {user && (
-              <li>
+              <li className="store-header__nav-signout">
                 <button type="button" onClick={onSignOut}>Sign out</button>
               </li>
             )}

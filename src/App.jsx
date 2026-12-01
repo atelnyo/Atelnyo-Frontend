@@ -167,6 +167,7 @@ const StoreSellerPage    = lazy(() => import('./store/StoreSellerPage'));
 const StoreProductPage   = lazy(() => import('./store/StoreProductPage'));
 const StoreCartPage      = lazy(() => import('./store/StoreCartPage'));
 const StoreClaimPage     = lazy(() => import('./store/StoreClaimPage'));
+const StoreManagePage    = lazy(() => import('./store/StoreManagePage'));
 const StoreFavoritesPage = lazy(() => import('./store/StoreFavoritesPage'));
 const StoreAccountPage = lazy(() => import('./store/StoreAccountPage'));
 const StoreOrderDetailPage = lazy(() => import('./store/StoreOrderDetailPage'));
@@ -3850,6 +3851,9 @@ function App() {
           <Route path="sellers/:username" element={<StoreSellerPage />} />
           <Route path="cart" element={<StoreCartPage />} />
           <Route path="claim" element={<StoreClaimPage />} />
+          {/* Staff space in Store-only mode: products + the access switch, and
+              nothing that answers 503. The page itself gates on staff. */}
+          <Route path="manage" element={<StoreManagePage />} />
           <Route path="favorites" element={<StoreFavoritesPage />} />
           {/* Bare section URLs carry no slug to render, so they used to fall
               through to StoreNotFound ("Page not found"). Send them to the
