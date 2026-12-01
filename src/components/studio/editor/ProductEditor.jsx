@@ -44,6 +44,7 @@ import ProductVariantsPanel from './ProductVariantsPanel';
 import PrintifyImportPanel from './PrintifyImportPanel';
 import styles from './editor.module.css';
 import { inlineText } from '../../../utils/inlineI18n';
+import { buildCategoryOptions, categoryPayloadValue } from './categoryOptions';
 
 // Split a textarea into a clean list: one entry per non-empty line.
 const linesToList = (text) =>
@@ -64,6 +65,8 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
     description: item?.description || '',
     price: item?.price ?? '',
     category: item?.category || '',
+    // The real FK id: the select sends this, never the display label.
+    category_id: item?.category_id ?? '',
     image_url: item?.image_url || '',
     gallery: Array.isArray(item?.gallery) ? item.gallery : [],
     kind: productKind,
@@ -107,11 +110,46 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
     }
   }, []);
 
+  // Category is a CHOOSER, not free text. The backend auto-creates any
+  // unknown label, which is how the vocabulary filled with typos ("R",
+  // "Template" beside "Templates"). Load the real list once and send its id.
+  const [categories, setCategories] = useState({ status: 'loading', items: [] });
+  useEffect(() => {
+    let cancelled = false;
+    api.get('categories/', { params: { scope: 'product' } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data) ? data : data?.results || [];
+        setCategories({ status: 'ready', items: rows });
+      })
+      .catch(() => {
+        if (!cancelled) setCategories({ status: 'error', items: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleChange = useCallback((field, value) => {
     setForm((f) => ({ ...f, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: null }));
     markDirty();
   }, [errors, markDirty]);
+
+  const categoryOptions = buildCategoryOptions(categories.items, {
+    id: form.category_id,
+    name: form.category,
+  });
+
+  // Picking a category keeps the display name in step with the id, so the
+  // live preview and the properties panel never disagree.
+  const handleCategoryChange = useCallback((event) => {
+    const value = event.target.value;
+    const hit = categoryOptions.find((option) => option.value === value);
+    const name = hit ? hit.label.replace(/ \(archived\)$/, '') : '';
+    setForm((f) => ({ ...f, category_id: value, category: name }));
+    markDirty();
+  }, [categoryOptions, markDirty]);
 
   // Reorder the Printify gallery; the first image is the one shown large on the product page.
   const moveGalleryItem = useCallback((index, delta) => {
@@ -167,7 +205,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
       description: form.description.trim() || undefined,
       tags: parseHashtags(form.hashtags),
       price: Number(form.price),
-      category: form.category || undefined,
+      category: categoryPayloadValue(form.category_id),
       image_url: form.image_url.trim() || undefined,
       gallery: form.gallery,
       kind: form.kind || 'digital',
@@ -441,12 +479,35 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
             <option value="service">{isHt ? 'Sèvis' : inlineText(lang, 'Service')}</option>
           </PropSelect>
         </PropField>
-        <PropField label="Category" labelHt="Kategori" lang={lang}>
-          <PropInput
-            value={form.category}
-            onChange={(e) => handleChange('category', e.target.value)}
-            placeholder={isHt ? 'Modèl, Liv, Mizik...' : inlineText(lang, 'Template, Book, Music…')}
-          />
+        <PropField
+          label="Category"
+          labelHt="Kategori"
+          lang={lang}
+          hint={
+            categories.status === 'error'
+              ? (isHt
+                ? 'Kategori yo pa chaje — louvri editè a ankò.'
+                : inlineText(lang, 'Categories could not be loaded — reopen the editor.'))
+              : (isHt
+                ? 'Chwazi yon kategori ki egziste deja.'
+                : inlineText(lang, 'Pick an existing category.'))
+          }
+        >
+          <PropSelect
+            value={form.category_id === '' || form.category_id == null ? '' : String(form.category_id)}
+            onChange={handleCategoryChange}
+            disabled={categories.status === 'loading'}
+            aria-label={isHt ? 'Kategori' : 'Category'}
+          >
+            <option value="">
+              {categories.status === 'loading'
+                ? (isHt ? 'Ap chaje kategori…' : inlineText(lang, 'Loading categories…'))
+                : (isHt ? 'San kategori' : inlineText(lang, 'No category'))}
+            </option>
+            {categoryOptions.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </PropSelect>
         </PropField>
       </PropertyGroup>
 
