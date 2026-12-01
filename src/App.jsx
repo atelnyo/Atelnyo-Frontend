@@ -2496,6 +2496,10 @@ function App() {
     // its terms is not a shop.
     || effectivePathname === '/legal'
     || effectivePathname.startsWith('/legal/')
+    // The verification link we email at sign-up must open even while the
+    // platform is closed: a shopper who just created an account to buy has
+    // to be able to confirm the address we sent it to.
+    || effectivePathname === '/verify-email'
     // The Store's claim page links a signed-in buyer to their order history;
     // that one page is part of the shop, not of the closed platform.
     || (storeOnly && effectivePathname.startsWith('/business/orders'))

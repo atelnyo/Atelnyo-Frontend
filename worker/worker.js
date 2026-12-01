@@ -617,6 +617,9 @@ const STORE_ONLY_ALLOWED_PATHS = [
   '/store',
   '/global',
   '/legal',
+  // The emailed sign-up verification link: a buyer who just created an
+  // account has to be able to land on it and prove the address.
+  '/verify-email',
   '/business/orders',
   '/sheet/admin',
   '/api/',

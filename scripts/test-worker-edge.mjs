@@ -192,5 +192,13 @@ res = await hit(new Request('https://atelnyo.site/manifest.json', {
 }));
 assert.equal(res.status, 200, 'a non-navigation request must never be redirected');
 
+// 17. store_only: the emailed sign-up verification link opens. A shopper who
+// just created an account to check out follows that link from their inbox;
+// redirecting it to /store would report an unverified address forever.
+useFreshCache();
+mockModeBackend('store_only');
+res = await hit(page('/verify-email?token=abc'));
+assert.equal(res.status, 200, '/verify-email must stay reachable in Store-only mode');
+
 console.log('worker edge cache: 8 cases OK');
-console.log('worker store-only gate: 8 cases OK');
+console.log('worker store-only gate: 9 cases OK');
