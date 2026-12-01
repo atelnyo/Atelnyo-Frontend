@@ -59,7 +59,7 @@
   "//overrides-minimatch": "The eslint toolchain (eslint, @eslint/config-array, @eslint/eslintrc, eslint-plugin-react) still pins minimatch ~3.x, whose globparts amplification advisory (GHSA-g3hv-75wg-m249) is only patched in 11.0.1+. Dev-only, but it keeps `npm audit` noisy; the override is verified against `npm run lint` before release.",
   "overrides": {
     "@grpc/grpc-js": "^1.13.6",
-    "minimatch": "^11.0.3"
+    "minimatch": "^11.0.10"
   },
   "allowScripts": {
     "esbuild@0.25.12": true,
