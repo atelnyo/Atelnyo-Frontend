@@ -34,6 +34,44 @@ function statusMeta(status) {
   return STATUS_META[status] || { cls: 'badgeArchived', icon: 'fa-circle', label: { en: status, ht: status } };
 }
 
+// Printify's own order states, shown next to the store order status. A seller
+// who sees "Paid" alone cannot tell whether the parcel is queued, printing,
+// shipped — or parked "on-hold" because the shop could not be charged for the
+// print cost, which is the one state that needs them.
+const PRINTIFY_STATUS_META = {
+  pending:                { cls: 'badgeDraft',     icon: 'fa-clock',        en: 'Printify: queued',        ht: 'Printify: an atant' },
+  'on-hold':              { cls: 'badgeRejected',  icon: 'fa-circle-pause', en: 'Printify: on hold',       ht: 'Printify: bloke' },
+  'in-production':        { cls: 'badgeActive',    icon: 'fa-industry',     en: 'Printify: in production', ht: 'Printify: an pwodiksyon' },
+  'sent-to-production':   { cls: 'badgeActive',    icon: 'fa-industry',     en: 'Printify: in production', ht: 'Printify: an pwodiksyon' },
+  'partially-fulfilled':  { cls: 'badgePublished', icon: 'fa-truck-fast',   en: 'Printify: partly shipped', ht: 'Printify: kèk atik voye' },
+  fulfilled:              { cls: 'badgePublished', icon: 'fa-truck-fast',   en: 'Printify: shipped',       ht: 'Printify: voye' },
+  canceled:               { cls: 'badgeArchived',  icon: 'fa-ban',          en: 'Printify: cancelled',     ht: 'Printify: anile' },
+};
+
+// Our side of the submission failed (or could not be confirmed). The seller
+// must act, so this outranks whatever status Printify last reported.
+const PRINTIFY_PROBLEM_STATES = new Set(['unknown', 'rejected', 'production_unknown', 'production_rejected']);
+
+function printifyMeta(fulfillment, isHt) {
+  const state = String(fulfillment?.submission_status || '').toLowerCase();
+  if (PRINTIFY_PROBLEM_STATES.has(state)) {
+    return {
+      cls: 'badgeRejected',
+      icon: 'fa-triangle-exclamation',
+      label: isHt ? 'Printify: bezwen atansyon' : 'Printify: needs attention',
+    };
+  }
+  const meta = PRINTIFY_STATUS_META[String(fulfillment?.status || '').toLowerCase()];
+  if (meta) {
+    return { cls: meta.cls, icon: meta.icon, label: isHt ? meta.ht : meta.en };
+  }
+  return {
+    cls: 'badgeArchived',
+    icon: 'fa-print',
+    label: isHt ? 'Printify: ap tann mizajou' : 'Printify: awaiting update',
+  };
+}
+
 // The order stores the recipient as a JSON object; render it as readable
 // lines (a raw object cannot be a React child and hides the address).
 function addressLines(address) {
@@ -55,6 +93,8 @@ export default function OrdersSection({ lang, t }) {
   const [trackingBusy, setTrackingBusy] = useState(false);
   // Submission id currently being replayed (Printify rejection recovery).
   const [retryingSubmission, setRetryingSubmission] = useState(null);
+  // Submission id whose LIVE status is being re-read from Printify.
+  const [syncingSubmission, setSyncingSubmission] = useState(null);
   const [trackingNotice, setTrackingNotice] = useState(null);
   // Order-scoped thread with the buyer (the other direction of the same
   // conversation the buyer's order page opens).
@@ -69,6 +109,42 @@ export default function OrdersSection({ lang, t }) {
       transform: (d) => (Array.isArray(d?.results || d) ? (d?.results || d) : []),
     },
   );
+
+  // "Is this still true?" — re-reads the status Printify reports right now
+  // (a hold can clear, production can start between webhooks). Read-only on
+  // Printify's side: it never creates an order nor resends production.
+  const syncFulfillment = async (order, fulfillment) => {
+    if (!fulfillment?.submission_id) return;
+    setSyncingSubmission(fulfillment.submission_id);
+    setTrackingNotice(null);
+    try {
+      const { data } = await api.post(
+        `marketplace/printify/submissions/${fulfillment.submission_id}/sync/`,
+      );
+      updateLocal((row) => row.id === order.id, {
+        printify_fulfillment: (order.printify_fulfillment || []).map((row) => (
+          row.submission_id === fulfillment.submission_id
+            ? {
+              ...row,
+              status: data.printify_status ?? row.status,
+              submission_status: data.status ?? row.submission_status,
+              issue: data.issue ?? row.issue,
+              retryable: Boolean(data.retryable),
+            }
+            : row
+        )),
+      });
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setTrackingNotice({
+        orderId: order.id,
+        kind: 'error',
+        text: String(detail || (isHt ? 'Pa t ka li estati Printify.' : inlineText(lang, 'Could not read the Printify status.'))),
+      });
+    } finally {
+      setSyncingSubmission(null);
+    }
+  };
 
   const openRow = (order) => {
     const next = expanded === order.id ? null : order.id;
@@ -240,6 +316,12 @@ export default function OrdersSection({ lang, t }) {
                 const meta = statusMeta(o.status);
                 const items = Array.isArray(o.items) ? o.items : [];
                 const isOpen = expanded === o.id;
+                const firstFulfillment = Array.isArray(o.printify_fulfillment)
+                  ? o.printify_fulfillment[0]
+                  : null;
+                const printifyBadge = firstFulfillment
+                  ? printifyMeta(firstFulfillment, isHt)
+                  : null;
                 return (
                   <React.Fragment key={o.id}>
                     <tr
@@ -264,10 +346,18 @@ export default function OrdersSection({ lang, t }) {
                       </td>
                       <td>{fmtCurrency(o.total != null ? o.total : o.subtotal)}</td>
                       <td>
-                        <span className={`${styles.badge} ${styles[meta.cls]}`}>
-                          <i className={`fas ${meta.icon}`} aria-hidden="true" />
-                          {isHt ? meta.label.ht : meta.label.en}
-                        </span>
+                        <div className={styles.badgeStack}>
+                          <span className={`${styles.badge} ${styles[meta.cls]}`}>
+                            <i className={`fas ${meta.icon}`} aria-hidden="true" />
+                            {isHt ? meta.label.ht : meta.label.en}
+                          </span>
+                          {printifyBadge && (
+                            <span className={`${styles.badge} ${styles[printifyBadge.cls]}`}>
+                              <i className={`fas ${printifyBadge.icon}`} aria-hidden="true" />
+                              {printifyBadge.label}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                     {isOpen && (
@@ -374,20 +464,34 @@ export default function OrdersSection({ lang, t }) {
                                     {o.printify_fulfillment.map((fulfillment) => (
                                       <div key={`${fulfillment.submission_status || 'customer'}-${fulfillment.status || 'pending'}-${(fulfillment.shipments || []).map((shipment) => shipment.number || shipment.url || 'shipment').join(',')}`}>
                                         <p className={styles.orderDetailAddr}>
-                                          {fulfillment.status || fulfillment.submission_status || (isHt ? 'Ap tann mizajou' : inlineText(lang, 'Awaiting update'))}
+                                          {printifyMeta(fulfillment, isHt).label}
                                         </p>
                                         {fulfillment.issue && <p className={styles.orderDetailAddr} role="alert">{fulfillment.issue}</p>}
-                                        {fulfillment.retryable && fulfillment.submission_id && (
-                                          <button
-                                            type="button"
-                                            className={styles.secondaryBtn}
-                                            onClick={() => retrySubmission(o, fulfillment)}
-                                            disabled={retryingSubmission === fulfillment.submission_id}
-                                          >
-                                            {retryingSubmission === fulfillment.submission_id
-                                              ? '…'
-                                              : (isHt ? 'Eseye ankò' : inlineText(lang, 'Retry'))}
-                                          </button>
+                                        {fulfillment.submission_id && (
+                                          <div className={styles.printifyRow}>
+                                            {fulfillment.retryable && (
+                                              <button
+                                                type="button"
+                                                className={styles.secondaryBtn}
+                                                onClick={() => retrySubmission(o, fulfillment)}
+                                                disabled={retryingSubmission === fulfillment.submission_id}
+                                              >
+                                                {retryingSubmission === fulfillment.submission_id
+                                                  ? '…'
+                                                  : (isHt ? 'Eseye ankò' : inlineText(lang, 'Retry'))}
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              className={styles.secondaryBtn}
+                                              onClick={() => syncFulfillment(o, fulfillment)}
+                                              disabled={syncingSubmission === fulfillment.submission_id}
+                                            >
+                                              {syncingSubmission === fulfillment.submission_id
+                                                ? '…'
+                                                : (isHt ? 'Rafrechi estati a' : inlineText(lang, 'Refresh status'))}
+                                            </button>
+                                          </div>
                                         )}
                                         {(fulfillment.shipments || []).map((shipment) => (
                                           <p className={styles.orderDetailAddr} key={shipment.number || shipment.url || shipment.carrier}>

@@ -267,6 +267,15 @@
    BADGES
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* Order status + Printify status: two facts on one row, so they wrap
+   instead of squeezing the column. */
+.badgeStack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
