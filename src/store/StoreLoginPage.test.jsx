@@ -61,6 +61,16 @@ describe('StoreLoginPage', () => {
     expect(screen.getByLabelText('Password')).toBeTruthy();
   });
 
+  it('offers Google sign-in, including while the platform is Store-only', () => {
+    // The button used to be hidden outright in Store-only mode, which turned
+    // away buyers who only sign in with Google. The hook fills the slot with
+    // Google's own button when a client id is configured.
+    const { container } = renderAt();
+    expect(container.querySelector('.store-auth__google')).toBeTruthy();
+    expect(googleSuccess).toBeTypeOf('function');
+    expect(screen.getByText('or')).toBeTruthy();
+  });
+
   it('stores the Google session and returns to the store on Google success', async () => {
     renderAt();
     expect(googleSuccess).toBeTypeOf('function');

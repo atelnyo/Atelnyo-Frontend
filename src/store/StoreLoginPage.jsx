@@ -5,7 +5,6 @@ import { useAuthStore } from './useAuthStore';
 import { safeNextPath } from '../utils/safeNextPath';
 import { applyTokenPair } from '../services/api';
 import useGoogleAuth from '../components/auth/useGoogleAuth';
-import { isStoreOnly } from '../services/platformMode';
 // This page renders outside StoreLayout (no header/footer), so it has to
 // load the Store stylesheet itself — without it the sign-in form appeared
 // as raw HTML on the app's background.
@@ -75,15 +74,15 @@ export default function StoreLoginPage() {
       </Helmet>
       <section className="store-auth__card">
       <h1 className="store-title">Sign in</h1>
-      {/* Store-only mode signs in with email only: the Google button is
-          hidden so the shop has ONE auth path to support (the account it
-          creates is the same account the platform uses). */}
-      {!isStoreOnly() && (
-        <>
-          <div ref={googleRef} className="store-auth__google" aria-busy={googleLoading} />
-          <p className="store-auth__or">or</p>
-        </>
-      )}
+      {/* "Continue with Google" is offered in Store-only mode too. It used to
+          be hidden there on the theory that the shop only needs one auth path,
+          but the backend surfaces it needs are all open in this mode
+          (/api/social/google/, /api/config/public/) and the account it creates
+          is the same Atelnyo account — hiding the button just turned away
+          buyers who sign in with Google and never use a password. The slot
+          renders nothing when no client id is configured. */}
+      <div ref={googleRef} className="store-auth__google" aria-busy={googleLoading} />
+      <p className="store-auth__or">or</p>
       <form className="store-auth__form" onSubmit={onSubmit} noValidate>
         <label>
           <span>Email</span>
