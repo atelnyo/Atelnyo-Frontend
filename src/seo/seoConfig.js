@@ -24,8 +24,8 @@ const BASE_URL = 'https://atelnyo.site';
 
 // ─── Default descriptions per page type ──────────────────────────────
 const DESCRIPTIONS = {
-  home: 'An international platform where creators teach online courses, share music, sell products, and grow their digital presence. Join 50+ creators and start learning today.',
-  explore: 'Discover online courses, music, talent, and products from 50+ creators on Atelnyo.',
+  home: 'Atelnyo Store — print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators, printed and shipped worldwide.',
+  explore: 'Discover products from creators on Atelnyo.',
   about: 'About Atelnyo — Learn, Create, Share. An international platform empowering creators, educators, and entrepreneurs.',
   courses: 'Browse all courses on Atelnyo — programming, design, business, language, and more.',
   creator: 'Creator profile on Atelnyo — courses, products, portfolio, and more.',

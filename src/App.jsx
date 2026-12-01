@@ -2464,18 +2464,18 @@ function App() {
   // OG / social meta is ALWAYS English for consistent sharing across
   // languages. The <title> tag follows the app language for in-tab UX.
   const brandMetaLocalized = {
-    en: { title: 'Atelnyo — Learn, Create, Share | Online Courses, Music, Products' },
-    ht: { title: 'Atelnyo — Aprann, Kreye, Pataje | Kou, Mizik, Pwodwi' },
-    es: { title: 'Atelnyo — Aprende, Crea, Comparte | Cursos, Música, Productos' },
-    fr: { title: 'Atelnyo — Apprenez, Créez, Partagez | Cours, Musique, Produits' },
+    en: { title: 'Atelnyo Store — Print-on-Demand T-Shirts, Hoodies, Mugs & Wall Art' },
+    ht: { title: 'Atelnyo Store — T-Shirt, Hoodies, Tas ak Afich sou Demand' },
+    es: { title: 'Atelnyo Store — Camisetas, Sudaderas, Tazas y Pósters bajo demanda' },
+    fr: { title: 'Atelnyo Store — T-shirts, Sweats, Tasses et Affiches à la demande' },
   };
   const brandMeta = {
     title: brandMetaLocalized[lang]?.title || brandMetaLocalized.en.title,
-    ogTitle: 'Atelnyo — Explore Courses, Music, Talent & More',
+    ogTitle: 'Atelnyo Store — Print-on-Demand Goods from Creators',
     ogImage: isStoreRoute ? '/icon-store.png' : '/og-banner-en.svg',
     desc: isStoreRoute
-      ? 'Shop products from creators on the Atelnyo store.'
-      : 'An international platform where creators teach online courses, share music, sell products, and grow their digital presence. Explore 50+ creators and start learning today.',
+      ? 'Shop print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators on the Atelnyo store.'
+      : 'Atelnyo Store — print-on-demand apparel, home goods and wall art from creators, printed and shipped worldwide.',
   };
   const ogImageUrl = brandMeta.ogImage
     ? new URL(brandMeta.ogImage, window.location.origin).href

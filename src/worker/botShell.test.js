@@ -129,6 +129,13 @@ describe('worker bot shell meta for static pages', () => {
   beforeEach(() => {
     env = makeEnv();
     vi.stubGlobal('HTMLRewriter', FakeHTMLRewriter);
+    // /store also has a backend SSR route, so without this the worker calls
+    // the LIVE api.atelnyo.site and this test asserts whatever production
+    // says today. A network failure is the documented fall-through (a 404 is
+    // NOT: it deliberately becomes a real 404 page, see the soft-404 guard),
+    // so the worker rewrites the asset shell from PAGE_META — which is what
+    // this block is about.
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -138,7 +145,7 @@ describe('worker bot shell meta for static pages', () => {
     ['/status', 'Platform Status | Atelnyo', 'Check the current status of Atelnyo services, API availability, and system health.'],
     ['/developers', 'Developers | Atelnyo', 'Atelnyo developer documentation, API reference, integration guides, and open-source resources.'],
     ['/themes', 'Themes | Atelnyo', 'Browse available themes on Atelnyo.'],
-    ['/store', 'Atelnyo Store | Atelnyo', 'Shop products from creators on Atelnyo Store.'],
+    ['/store', 'Atelnyo Store | Atelnyo', 'Shop print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators on Atelnyo Store.'],
     ['/affiliate/discover', 'Discover Affiliate Offers | Atelnyo', 'Find affiliate offers from creators on Atelnyo.'],
   ])('serves route-specific title and description to bots on %s', async (path, title, desc) => {
     const resp = await worker.fetch(req(path, BOT_UA), env, {});
