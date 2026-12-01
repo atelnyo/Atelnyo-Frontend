@@ -49,6 +49,14 @@ function currentLanguage() {
 
 export const storeService = {
   listProducts: (params) => retryGet('marketplace/products/', params, STORE_FIRST_SCREEN),
+  // Newest live products, for the "New arrivals" rail on the Store home.
+  // Its own call on purpose: the listing's default order is featured first,
+  // which is the right shopfront but the wrong answer to "what is new".
+  listNewArrivals: (limit = 8) => retryGet(
+    'marketplace/products/',
+    { ordering: '-created_at', page_size: limit },
+    STORE_FIRST_SCREEN,
+  ),
   listCategories: (signal) => api.get('categories/', {
     params: { scope: 'product' },
     ...(signal ? { signal } : {}),

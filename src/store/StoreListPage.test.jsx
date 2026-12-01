@@ -9,11 +9,13 @@ import { HelmetProvider } from 'react-helmet-async';
 
 const listCategories = vi.fn();
 const listProducts = vi.fn();
+const listNewArrivals = vi.fn();
 
 vi.mock('./storeService', () => ({
   storeService: {
     listCategories: (...args) => listCategories(...args),
     listProducts: (...args) => listProducts(...args),
+    listNewArrivals: (...args) => listNewArrivals(...args),
   },
 }));
 
@@ -37,6 +39,10 @@ describe('StoreListPage', () => {
   beforeEach(() => {
     listCategories.mockReset();
     listProducts.mockReset();
+    listNewArrivals.mockReset();
+    // Most tests are about the grid; the rail defaults to empty so it never
+    // bleeds into their assertions.
+    listNewArrivals.mockResolvedValue({ data: [] });
     clearRecentlyViewed();
     // The listing cache is module-level: without this, a snapshot written by
     // one test is replayed in the next (same query key) and masks a failure.
@@ -254,6 +260,42 @@ describe('StoreListPage', () => {
     });
 
     expect(await screen.findByText('Fresh Tee')).toBeTruthy();
+  });
+
+  it('shows the newest products in a New arrivals rail on the home page', async () => {
+    listCategories.mockResolvedValue({ data: [] });
+    listProducts.mockResolvedValue({
+      data: [{ id: 1, slug: 'poster', title: 'Poster', price: '10.00' }],
+    });
+    listNewArrivals.mockResolvedValue({
+      data: [{ id: 2, slug: 'fresh-tee', title: 'Fresh Tee', price: '19.00' }],
+    });
+
+    renderAt('/store');
+
+    const heading = await screen.findByRole('heading', { name: 'New arrivals' });
+    expect(listNewArrivals).toHaveBeenCalledWith(8);
+    const rail = heading.closest('section');
+    expect(rail.querySelector('a[href="/store/products/fresh-tee"]')).toBeTruthy();
+    // The feed behind the rail is one click away from the shelf itself.
+    const feed = rail.querySelector('a[href$="/store/feed.xml"]');
+    expect(feed).toBeTruthy();
+    expect(feed.getAttribute('type')).toBe('application/rss+xml');
+  });
+
+  it('keeps the New arrivals rail off filtered and paginated listings', async () => {
+    listCategories.mockResolvedValue({ data: [{ id: 7, slug: 'design', name: 'Design' }] });
+    listProducts.mockResolvedValue({ data: [] });
+    listNewArrivals.mockResolvedValue({
+      data: [{ id: 2, slug: 'fresh-tee', title: 'Fresh Tee', price: '19.00' }],
+    });
+
+    renderAt('/store?q=tee');
+
+    expect(await screen.findByText('No products found.')).toBeTruthy();
+    // A search answers a different question than "what is new".
+    expect(screen.queryByText('New arrivals')).toBeNull();
+    expect(listNewArrivals).not.toHaveBeenCalled();
   });
 
   it('requests the page from the URL and disables Next on the last page', async () => {

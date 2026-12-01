@@ -321,6 +321,32 @@
   .store-recent__rail { grid-auto-columns: 78%; }
 }
 
+/* "New arrivals" — the same shelf shape as "Recently viewed", so the two
+   rails read as one family instead of two different widgets. */
+.store-new { margin: 0 0 26px; }
+.store-new__head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; margin-bottom: 12px;
+}
+.store-new__head h2 {
+  margin: 0; font-size: 1.15rem; color: var(--store-navy); letter-spacing: -0.01em;
+}
+.store-new__feed {
+  font-size: 0.8rem; font-weight: 600; color: var(--store-muted, #64748b);
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.store-new__feed:hover { color: var(--store-navy); }
+.store-new__rail {
+  list-style: none; margin: 0; padding: 0 0 6px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 200px);
+  gap: 14px; overflow-x: auto; overscroll-behavior-inline: contain;
+  scroll-snap-type: inline mandatory;
+}
+.store-new__rail > .store-card { scroll-snap-align: start; }
+@media (max-width: 560px) {
+  .store-new__rail { grid-auto-columns: 78%; }
+}
+
 .store-skeleton-grid {
   list-style: none;
   margin: 0;

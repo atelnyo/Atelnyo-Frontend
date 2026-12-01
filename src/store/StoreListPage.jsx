@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { storeService } from './storeService';
+import { API_URL } from '../services/api';
 import SEOHead from '../components/shared/SEOHead';
 import ProductCard from './ProductCard';
 import { clearRecentlyViewed, loadRecentlyViewed } from './recentlyViewed';
@@ -13,6 +14,14 @@ import {
 // enough that a product published after the shopper arrived is visible on
 // its own, long enough to stay invisible in the network panel.
 const LIVE_REFRESH_MS = 45 * 1000;
+
+// How many products the "New arrivals" rail carries. Enough to read as a
+// shelf, few enough that the rail never turns into a second grid.
+const NEW_ARRIVALS_LIMIT = 8;
+
+// The feed behind the rail, exposed on the home page so a reader can follow
+// new products without revisiting. API_URL already ends at the API root.
+const FEED_URL = `${API_URL.endsWith('/') ? API_URL : `${API_URL}/`}store/feed.xml`;
 
 const SORT_OPTIONS = [
   { value: '', label: 'Default' },
@@ -140,6 +149,38 @@ export default function StoreListPage() {
       unsubscribe();
     };
   }, []);
+
+  // "New arrivals" answers "what is new", which only the unfiltered home
+  // page asks. A category, a search, a type/sort choice or page 2 already
+  // answers a different question, so the rail stays off those views. It
+  // follows the same live refresh as the grid: a product published while
+  // the shopper is looking at the Store appears in the rail too.
+  const onHome = !categorySlug && !q && !kind && !ordering && page === 1;
+  const [newArrivals, setNewArrivals] = useState([]);
+  useEffect(() => {
+    if (!onHome) {
+      return undefined;
+    }
+    let cancelled = false;
+    storeService.listNewArrivals(NEW_ARRIVALS_LIMIT)
+      .then(({ data }) => {
+        if (cancelled) {
+          return;
+        }
+        const items = Array.isArray(data) ? data : data?.results || [];
+        setNewArrivals(items.slice(0, NEW_ARRIVALS_LIMIT));
+      })
+      .catch(() => {
+        // The rail is a bonus on top of the grid: a failed fetch leaves it
+        // out rather than turning the home page into an error state.
+        if (!cancelled) {
+          setNewArrivals([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [onHome, refreshTick]);
 
   useEffect(() => {
     // Only a /store/categories/<slug> URL actually needs the category id.
@@ -364,6 +405,22 @@ export default function StoreListPage() {
           </div>
           <ul className="store-recent__rail">
             {recent.slice(0, 4).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {onHome && newArrivals.length > 0 && (
+        <section className="store-new" aria-labelledby="store-new-title">
+          <div className="store-new__head">
+            <h2 id="store-new-title">New arrivals</h2>
+            <a className="store-new__feed" href={FEED_URL} type="application/rss+xml">
+              RSS feed
+            </a>
+          </div>
+          <ul className="store-new__rail">
+            {newArrivals.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </ul>
