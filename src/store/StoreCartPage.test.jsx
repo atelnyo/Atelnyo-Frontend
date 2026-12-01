@@ -18,6 +18,7 @@ import { HelmetProvider } from 'react-helmet-async';
 const getProduct = vi.fn();
 const getOrder = vi.fn();
 const createOrder = vi.fn();
+const cancelOrder = vi.fn();
 const capturePaypal = vi.fn();
 const checkoutOrder = vi.fn();
 const quoteShipping = vi.fn();
@@ -32,6 +33,7 @@ vi.mock('./storeService', () => ({
     getProduct: (...args) => getProduct(...args),
     getOrder: (...args) => getOrder(...args),
     createOrder: (...args) => createOrder(...args),
+    cancelOrder: (...args) => cancelOrder(...args),
     quoteShipping: (...args) => quoteShipping(...args),
     shippingDestinations: (...args) => shippingDestinations(...args),
     checkoutOrder: (...args) => checkoutOrder(...args),
@@ -295,6 +297,33 @@ describe('StoreCartPage checkout preparation', () => {
     await waitFor(() => expect(checkoutOrder).toHaveBeenCalledWith(
       15, 'paypal', 'signed-tok', false,
     ));
+  });
+
+  it('names the unpaid orders that block checkout and cancels one in place', async () => {
+    createOrder.mockRejectedValue({
+      response: { status: 429, data: {
+        code: 'too_many_pending_orders',
+        detail: 'You already have several unpaid orders. Pay or cancel them before starting another.',
+        pending_orders: [{ id: 12, total: '63.05', created_at: null }],
+      } },
+    });
+    cancelOrder.mockResolvedValue({ data: { status: 'cancelled' } });
+
+    renderCart();
+    await waitFor(() => expect(screen.queryByText('Loading product…')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to Payment' }));
+
+    // The message says "pay or cancel" — the list makes the cancel reachable
+    // where the shopper stands, instead of in a screen they may not know.
+    await waitFor(() => expect(screen.getByText('Order #12')).toBeTruthy());
+    expect(screen.getByRole('group', { name: 'Unpaid orders blocking checkout' }).textContent)
+      .toMatch(/unpaid order is still holding/i);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel and retry' }));
+
+    await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith(12, ''));
+    // Retrying is a real second attempt, with the slot the cancel freed.
+    await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(2));
   });
 
   it('names a timed-out SDK load and lets the shopper try again', async () => {

@@ -156,6 +156,9 @@ export default function StoreCartPage() {
   // to point the buyer at the tracking page instead of a dead end.
   const [paidOrderId, setPaidOrderId] = useState(null);
   const [loginLink, setLoginLink] = useState(null);
+  // Orders the API named as blocking checkout (429 too_many_pending_orders).
+  const [blockedPending, setBlockedPending] = useState([]);
+  const [pendingBusy, setPendingBusy] = useState(false);
   const [providerShippingConfirmation, setProviderShippingConfirmation] = useState(null);
   const [confirmProviderShipping, setConfirmProviderShipping] = useState(false);
   // Latest checkbox value for the PayPal onApprove closure. The buttons
@@ -467,6 +470,7 @@ export default function StoreCartPage() {
         return;
       }
       setOrderId(resolvedOrderId);
+      setBlockedPending([]);
       setTxnId(pay.transaction_id);
       setPaypalOrderId(pay.paypal_order_id);
       setPendingShippingConfirmation(false);
@@ -480,6 +484,14 @@ export default function StoreCartPage() {
       setStatus('preparing');
     } catch (err) {
       const body = err?.response?.data;
+      // The cap is actionable: the API returns the orders holding the stock,
+      // so the shopper can cancel one here instead of being told to "pay or
+      // cancel" a list they cannot see.
+      setBlockedPending(
+        body?.code === 'too_many_pending_orders' && Array.isArray(body.pending_orders)
+          ? body.pending_orders
+          : [],
+      );
       setMessage(checkoutErrorMessage(err));
       // A shopper the UI still shows as signed in, but whose token the API no
       // longer accepts, lands in the server's guest branch and is rejected
@@ -523,6 +535,27 @@ export default function StoreCartPage() {
       }
       setMessage(String(body.error || 'Payment could not be confirmed.'));
       setStatus('error');
+    }
+  };
+
+  // Release one unpaid order and retry the checkout with a clean slot: the
+  // cancel frees both the stock it reserved and the cap it counted against.
+  const cancelPendingAndRetry = async (pendingId) => {
+    setPendingBusy(true);
+    setMessage('');
+    setStatus('idle');
+    try {
+      await storeService.cancelOrder(pendingId, '');
+      setBlockedPending((rows) => rows.filter((row) => String(row.id) !== String(pendingId)));
+      setPendingBusy(false);
+      await onCheckout(false);
+    } catch (err) {
+      setPendingBusy(false);
+      setStatus('error');
+      setMessage(String(
+        err?.response?.data?.detail
+        || 'Could not cancel that order. Open it from My Orders and cancel it there.',
+      ));
     }
   };
 
@@ -893,6 +926,46 @@ export default function StoreCartPage() {
         <p className="store-state" role="status">
           Order total including verified shipping: {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(orderTotal))}
         </p>
+      )}
+      {/* A group, not a second alert: the error paragraph below is already
+          the announcement, and two live regions turn one failure into two
+          overlapping interruptions. */}
+      {blockedPending.length > 0 && (
+        <div
+          className="store-pending-orders"
+          role="group"
+          aria-label="Unpaid orders blocking checkout"
+        >
+          <p>
+            {blockedPending.length === 1
+              ? 'An unpaid order is still holding your items.'
+              : `${blockedPending.length} unpaid orders are still holding your items.`}
+            {' '}Pay one, or cancel it here to free the stock and try again.
+          </p>
+          <ul>
+            {blockedPending.map((row) => (
+              <li key={row.id}>
+                <Link to={SHEETS.BUSINESS_MY_ORDER_URL(row.id)}>Order #{row.id}</Link>
+                {row.total ? ` — ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(row.total))}` : ''}
+                {user ? (
+                  <button
+                    type="button"
+                    className="store-btn store-btn--ghost"
+                    disabled={pendingBusy}
+                    onClick={() => cancelPendingAndRetry(row.id)}
+                  >
+                    {pendingBusy ? 'Cancelling…' : 'Cancel and retry'}
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {!user && (
+            <p className="store-state">
+              Sign in to cancel an unpaid order, or pay it from the link in your email.
+            </p>
+          )}
+        </div>
       )}
       {(() => {
         // While the provider-address confirmation is open, the ONLY way
