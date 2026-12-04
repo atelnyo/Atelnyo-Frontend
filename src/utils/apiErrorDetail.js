@@ -23,6 +23,9 @@ export function firstApiError(err, fallback = '') {
   if (typeof data.detail === 'string' && data.detail.trim()) {
     return data.detail.trim();
   }
+  if (Array.isArray(data.non_field_errors) && typeof data.non_field_errors[0] === 'string') {
+    return data.non_field_errors[0].trim();
+  }
   for (const value of Object.values(data)) {
     if (typeof value === 'string' && value.trim()) {
       return value.trim();
@@ -35,6 +38,33 @@ export function firstApiError(err, fallback = '') {
     }
   }
   return fallback;
+}
+
+/**
+ * ``{field: message}`` for a DRF field-validation failure.
+ *
+ * Keys are the SERVER's field names (``title``, ``price``, ``category``…).
+ * ``detail`` and ``non_field_errors`` are not fields — they belong in a toast,
+ * which is what ``firstApiError`` is for.
+ */
+export function apiFieldErrors(err) {
+  const data = err?.response?.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return {};
+  }
+  const out = {};
+  for (const [field, value] of Object.entries(data)) {
+    if (field === 'detail' || field === 'non_field_errors') {
+      continue;
+    }
+    const message = Array.isArray(value)
+      ? value.find((entry) => typeof entry === 'string' && entry.trim())
+      : value;
+    if (typeof message === 'string' && message.trim()) {
+      out[field] = message.trim();
+    }
+  }
+  return out;
 }
 
 export default firstApiError;

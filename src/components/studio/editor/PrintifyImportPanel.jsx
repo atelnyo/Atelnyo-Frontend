@@ -28,7 +28,9 @@ const ALL_IMPORT_FIELDS = IMPORT_FIELD_OPTIONS.map((o) => o.key);
 // product page to show handling times.
 const DEFAULT_IMPORT_FIELDS = ALL_IMPORT_FIELDS.filter((key) => key !== 'shipping');
 
-export default function PrintifyImportPanel({ isHt, showToast, onImported, onClose }) {
+export default function PrintifyImportPanel({
+  isHt, showToast, onImported, onClose, printifyProductId, onRefreshed,
+}) {
   const [conn, setConn] = useState(null);
   const [connLoading, setConnLoading] = useState(true);
   const [connError, setConnError] = useState('');
@@ -43,6 +45,7 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
   const [importWasComplete, setImportWasComplete] = useState(true);
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [webhookResult, setWebhookResult] = useState(null);
+  const [refreshBusy, setRefreshBusy] = useState(false);
 
   const t = (en, ht) => tr(isHt, en, ht);
 
@@ -114,6 +117,40 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
       fail(err, t('Could not configure Printify tracking.', 'Pa t kapab konfigire swivi Printify.'));
     } finally {
       setWebhookBusy(false);
+    }
+  };
+
+  // Re-sync THIS product with Printify, in place. The backend only overwrites
+  // fields that still match the last value Printify wrote (``_sync_field``),
+  // so a title or photo the seller customised is kept — this refreshes what
+  // Printify still owns without leaving the editor or re-importing the shop.
+  const handleRefreshLinked = async () => {
+    if (!printifyProductId) {
+      return;
+    }
+    setRefreshBusy(true);
+    setError('');
+    try {
+      // Exactly the fields worth refreshing: title, photos, variants. Price
+      // stays the seller's own (Printify's retail price is a suggestion).
+      const res = await marketplaceService.printifyImport(
+        [printifyProductId],
+        ['title', 'images', 'variants'],
+      );
+      const landed = res.data?.imported || [];
+      if (!landed.length) {
+        setError(t(
+          'Printify no longer returns this product.',
+          'Printify pa retounen pwodwi sa a ankò.',
+        ));
+        return;
+      }
+      showToast?.(t('Refreshed from Printify.', 'Rafrechi depi Printify.'), 'check-circle');
+      await onRefreshed?.(landed[0]);
+    } catch (err) {
+      fail(err, t('Could not refresh from Printify.', 'Pa t kapab rafrechi depi Printify.'));
+    } finally {
+      setRefreshBusy(false);
     }
   };
 
@@ -241,6 +278,26 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
           <strong>{conn.shop_title || conn.shop_id}</strong>
         </span>
       </p>
+      {printifyProductId && (
+        <div>
+          <button
+            type="button"
+            className={styles.printifySecondaryButton}
+            onClick={handleRefreshLinked}
+            disabled={busy || webhookBusy || refreshBusy}
+          >
+            {refreshBusy
+              ? t('Refreshing from Printify…', 'Ap rafrechi depi Printify…')
+              : t('Refresh from Printify', 'Rafrechi depi Printify')}
+          </button>
+          <p className={styles.propsHint}>
+            {t(
+              'Updates the title, photos and variants Printify still owns. Fields you edited yourself are kept.',
+              'Li mete ajou tit, foto ak variant Printify toujou posede. Jaden ou menm chanje yo konsève.',
+            )}
+          </p>
+        </div>
+      )}
       <p className={styles.propsHint}>
         {t('Choose products to import as physical products. New imports are saved as drafts.', 'Chwazi pwodwi pou enpòte kòm pwodwi fizik. Nouvo enpòtasyon yo sove kòm bouyon.')}
       </p>

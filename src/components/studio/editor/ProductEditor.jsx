@@ -45,7 +45,7 @@ import PrintifyImportPanel from './PrintifyImportPanel';
 import styles from './editor.module.css';
 import { inlineText } from '../../../utils/inlineI18n';
 import { buildCategoryOptions, categoryPayloadValue } from './categoryOptions';
-import { firstApiError } from '../../../utils/apiErrorDetail';
+import { apiFieldErrors, firstApiError } from '../../../utils/apiErrorDetail';
 import { notifyCatalogChanged } from '../../../store/catalogCache';
 
 // Split a textarea into a clean list: one entry per non-empty line.
@@ -270,9 +270,28 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
         onSaved?.();
         return true;
       } catch (err) {
-        // Field rejections come back as ``{field: ["msg"]}`` — reading only
-        // ``detail`` showed "Request failed with status code 400" and hid the
-        // one thing the seller needs: which field blocked the save.
+        // A field rejection belongs UNDER the field it names, not in a toast:
+        // DRF answers ``{price: ["…"]}`` and this editor already renders
+        // ``errors.price`` / ``errors.title`` inline. Only a message with no
+        // field (permission, outage, ``detail``) stays a toast.
+        const fieldErrors = apiFieldErrors(err);
+        if (Object.keys(fieldErrors).length > 0) {
+          // The editor edits the FK as ``category_id``; the server names the
+          // field ``category``.
+          const inline = { ...fieldErrors };
+          if (inline.category && !inline.category_id) {
+            inline.category_id = inline.category;
+          }
+          setErrors((prev) => ({ ...prev, ...inline }));
+          setSaveState('dirty');
+          showToast?.(
+            isHt
+              ? 'Sèvè a rejte kèk jaden — gade anba chan yo.'
+              : inlineText(lang, 'The server rejected some fields — see them under each field.'),
+            'circle-exclamation',
+          );
+          return false;
+        }
         const detail = firstApiError(
           err,
           err?.message
@@ -327,6 +346,43 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
       setVariants(list);
     } catch (e) { /* keep current list on failure */ }
   }, []);
+
+  // Printify re-sync, in place: the panel already refreshed the server, this
+  // pulls the result back into the open editor (title, photos, gallery,
+  // variants) so nothing is lost and the page does not have to be reopened.
+  const refreshFromPrintify = useCallback(async () => {
+    if (!savedIdRef.current) return;
+    try {
+      const res = await marketplaceService.retrieve(savedIdRef.current);
+      const fresh = res?.data || {};
+      setForm((f) => ({
+        ...f,
+        title: fresh.title ?? f.title,
+        description: fresh.description ?? f.description,
+        price: fresh.price != null ? String(fresh.price) : f.price,
+        compare_at_price: fresh.compare_at_price != null
+          ? String(fresh.compare_at_price)
+          : f.compare_at_price,
+        image_url: fresh.image_url ?? f.image_url,
+        gallery: Array.isArray(fresh.gallery) ? fresh.gallery : f.gallery,
+        hashtags: fresh.tags ? hashtagsToInput(fresh.tags) : f.hashtags,
+        highlights: Array.isArray(fresh.highlights) ? fresh.highlights.join('\n') : f.highlights,
+        technical_details: Array.isArray(fresh.technical_details)
+          ? fresh.technical_details.join('\n')
+          : f.technical_details,
+        stock: fresh.stock ?? '',
+      }));
+      // The form now matches the server: nothing is unsaved.
+      dirtyRef.current = false;
+      setDirty(false);
+      setSaveState('saved');
+      await syncVariants();
+      // Shoppers with /store open should see the new title and photos.
+      notifyCatalogChanged();
+    } catch {
+      // The panel already reported the refresh; keep the current form.
+    }
+  }, [syncVariants]);
 
   const addVariant = useCallback(async (v) => {
     if (!savedIdRef.current) return;
@@ -544,6 +600,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
                 ? 'Chwazi yon kategori ki egziste deja.'
                 : inlineText(lang, 'Pick an existing category.'))
           }
+          error={errors.category_id || errors.category}
         >
           <PropSelect
             value={form.category_id === '' || form.category_id == null ? '' : String(form.category_id)}
@@ -569,6 +626,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
           labelHt="Hashtags"
           lang={lang}
           hint={isHt ? 'Separe ak espas — #Kreyol #Art' : inlineText(lang, 'Separate with spaces — #Kreyol #Art')}
+          error={errors.tags}
         >
           <PropInput
             value={form.hashtags}
@@ -602,6 +660,11 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
           required
           lang={lang}
         />
+        {errors.image_url && (
+          <span className={styles.propsError} role="alert">
+            <i className="fas fa-circle-exclamation" aria-hidden="true" /> {errors.image_url}
+          </span>
+        )}
       </PropertyGroup>
 
       <PropertyGroup icon="fa-tag" label="Access & Price" labelHt="Aksè & Pri" lang={lang}>
@@ -620,6 +683,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
           labelHt="Ansyen pri ($)"
           lang={lang}
           hint={isHt ? 'Opsyonèl — parèt barre a kote pri a.' : inlineText(lang, 'Optional — shown struck-through next to the price.')}
+          error={errors.compare_at_price}
         >
           <PropInput
             type="number"
@@ -638,6 +702,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
           labelHt="Pwen fò"
           lang={lang}
           hint={isHt ? 'Yon liy pou chak pwen.' : inlineText(lang, 'One line per highlight.')}
+          error={errors.highlights}
         >
           <PropTextarea
             value={form.highlights}
@@ -651,6 +716,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
           labelHt="Detay teknik"
           lang={lang}
           hint={isHt ? 'Yon liy pou chak detay.' : inlineText(lang, 'One line per detail.')}
+          error={errors.technical_details}
         >
           <PropTextarea
             value={form.technical_details}
@@ -693,7 +759,14 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
 
       {form.kind === 'physical' && (
         <PropertyGroup icon="fa-print" label="Printify" labelHt="Printify" lang={lang}>
-          <PrintifyImportPanel isHt={isHt} showToast={showToast} onImported={onImported} onClose={onClose} />
+          <PrintifyImportPanel
+            isHt={isHt}
+            showToast={showToast}
+            onImported={onImported}
+            onClose={onClose}
+            printifyProductId={item?.printify_product_id}
+            onRefreshed={refreshFromPrintify}
+          />
         </PropertyGroup>
       )}
 
@@ -704,6 +777,7 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
             labelHt="Kantite stock"
             lang={lang}
             hint={isHt ? 'Kite vid si stock la pa limite.' : inlineText(lang, 'Leave empty for unlimited stock.')}
+            error={errors.stock}
           >
             <PropInput
               type="number"

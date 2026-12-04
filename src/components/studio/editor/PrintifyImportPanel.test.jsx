@@ -58,6 +58,29 @@ describe('PrintifyImportPanel', () => {
     await waitFor(() => expect(marketplaceService.printifyProducts).toHaveBeenCalledTimes(1));
   });
 
+  it('re-syncs the linked product in place, without leaving the editor', async () => {
+    marketplaceService.printifyConnection.mockResolvedValue({
+      data: { connected: true, shop_id: '42', shop_title: 'My Shop' },
+    });
+    marketplaceService.printifyImport.mockResolvedValue({
+      data: { imported: [{ id: 900, title: 'Fresh Tee', created: false }] },
+    });
+    const onRefreshed = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <PrintifyImportPanel isHt={false} printifyProductId="pf_1" onRefreshed={onRefreshed} />,
+    );
+    expect(await screen.findByText('My Shop')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh from Printify' }));
+
+    await waitFor(() => expect(marketplaceService.printifyImport).toHaveBeenCalledWith(
+      ['pf_1'],
+      ['title', 'images', 'variants'],
+    ));
+    expect(onRefreshed).toHaveBeenCalled();
+    expect(screen.queryByText('Import failed.')).toBeNull();
+  });
+
   it('keeps order tracking optional until the seller explicitly opens and configures it', async () => {
     marketplaceService.printifyConnection.mockResolvedValue({
       data: { connected: true, shop_id: '42', shop_title: 'My Shop' },
