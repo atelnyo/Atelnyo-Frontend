@@ -45,6 +45,7 @@ import PrintifyImportPanel from './PrintifyImportPanel';
 import styles from './editor.module.css';
 import { inlineText } from '../../../utils/inlineI18n';
 import { buildCategoryOptions, categoryPayloadValue } from './categoryOptions';
+import { firstApiError } from '../../../utils/apiErrorDetail';
 import { notifyCatalogChanged } from '../../../store/catalogCache';
 
 // Split a textarea into a clean list: one entry per non-empty line.
@@ -269,9 +270,14 @@ export default function ProductEditor({ onClose, onSuccess, onImported, onSaved,
         onSaved?.();
         return true;
       } catch (err) {
-        const detail = err?.response?.data?.detail || err?.response?.data?.title?.[0]
-          || err?.message
-          || (isHt ? 'Pa t kapab sove pwodwi a.' : inlineText(lang, 'Could not save the product.'));
+        // Field rejections come back as ``{field: ["msg"]}`` — reading only
+        // ``detail`` showed "Request failed with status code 400" and hid the
+        // one thing the seller needs: which field blocked the save.
+        const detail = firstApiError(
+          err,
+          err?.message
+          || (isHt ? 'Pa t kapab sove pwodwi a.' : inlineText(lang, 'Could not save the product.')),
+        );
         setSaveState('error');
         showToast?.(detail, 'circle-exclamation');
         return false;

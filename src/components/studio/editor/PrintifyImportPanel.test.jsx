@@ -48,9 +48,10 @@ describe('PrintifyImportPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
 
     expect(await screen.findByText(/Import complete:/)).toBeTruthy();
+    // Shipping is opt-in (slowest Printify lookup); everything else lands.
     expect(marketplaceService.printifyImport).toHaveBeenCalledWith(
       ['pf_1'],
-      ['description', 'images', 'variants', 'stock', 'tags', 'shipping'],
+      ['description', 'images', 'variants', 'stock', 'tags'],
     );
     expect(onImported).toHaveBeenCalledWith([{ id: 900, title: 'Logo Tee', created: true }]);
     expect(await screen.findByText('Imported')).toBeTruthy();
@@ -70,6 +71,70 @@ describe('PrintifyImportPanel', () => {
 
     fireEvent.click(screen.getByText('Order tracking setup (optional)'));
     expect(screen.getByText(/configure PRINTIFY_WEBHOOK_SECRET/i)).toBeTruthy();
+  });
+
+  it('sends the slow shipping lookup only when the seller asks for it', async () => {
+    marketplaceService.printifyConnection.mockResolvedValue({
+      data: { connected: true, shop_id: '42', shop_title: 'My Shop' },
+    });
+    marketplaceService.printifyProducts.mockResolvedValue({
+      data: {
+        results: [{
+          printify_product_id: 'pf_1',
+          title: 'Logo Tee',
+          price: '12.00',
+          stock: null,
+          image_url: '',
+          imported: false,
+        }],
+      },
+    });
+    marketplaceService.printifyImport.mockResolvedValue({
+      data: { imported: [{ id: 900, title: 'Logo Tee', created: true }] },
+    });
+
+    render(<PrintifyImportPanel isHt={false} />);
+    expect(await screen.findByText('My Shop')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load products' }));
+    fireEvent.click(await screen.findByLabelText('Logo Tee'));
+    fireEvent.click(screen.getByLabelText('Shipping info'));
+    fireEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
+
+    await waitFor(() => expect(marketplaceService.printifyImport).toHaveBeenCalledWith(
+      ['pf_1'],
+      ['description', 'images', 'variants', 'stock', 'tags', 'shipping'],
+    ));
+  });
+
+  it('re-reads the shop when the import request dies, instead of claiming failure', async () => {
+    marketplaceService.printifyConnection.mockResolvedValue({
+      data: { connected: true, shop_id: '42', shop_title: 'My Shop' },
+    });
+    const tee = {
+      printify_product_id: 'pf_1',
+      title: 'Logo Tee',
+      price: '12.00',
+      stock: null,
+      image_url: '',
+      imported: false,
+    };
+    marketplaceService.printifyProducts
+      .mockResolvedValueOnce({ data: { results: [tee] } })
+      .mockResolvedValueOnce({ data: { results: [{ ...tee, imported: true }] } });
+    marketplaceService.printifyImport.mockRejectedValueOnce(
+      Object.assign(new Error('timeout of 180000ms exceeded'), { code: 'ECONNABORTED' }),
+    );
+    const onImported = vi.fn();
+
+    render(<PrintifyImportPanel isHt={false} onImported={onImported} />);
+    expect(await screen.findByText('My Shop')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load products' }));
+    fireEvent.click(await screen.findByLabelText('Logo Tee'));
+    fireEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
+
+    expect(await screen.findByText(/Import complete:/)).toBeTruthy();
+    expect(screen.queryByText('Import failed.')).toBeNull();
+    expect(onImported).toHaveBeenCalled();
   });
 
   it('asks for a refresh when the server imports fewer products than selected', async () => {

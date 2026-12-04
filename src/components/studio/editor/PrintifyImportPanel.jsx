@@ -21,6 +21,12 @@ const IMPORT_FIELD_OPTIONS = [
   { key: 'shipping', en: 'Shipping info', ht: 'Enfòmasyon livrezon' },
 ];
 const ALL_IMPORT_FIELDS = IMPORT_FIELD_OPTIONS.map((o) => o.key);
+// Shipping is looked up PER BLUEPRINT on Printify's catalog API, which is the
+// slowest part of an import and the reason a few products could outlive the
+// request. It is also not required to sell: checkout quotes shipping live for
+// the buyer's address. Off by default, opt-in when the seller wants the
+// product page to show handling times.
+const DEFAULT_IMPORT_FIELDS = ALL_IMPORT_FIELDS.filter((key) => key !== 'shipping');
 
 export default function PrintifyImportPanel({ isHt, showToast, onImported, onClose }) {
   const [conn, setConn] = useState(null);
@@ -32,7 +38,7 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState([]);
   const [error, setError] = useState('');
-  const [fields, setFields] = useState(ALL_IMPORT_FIELDS);
+  const [fields, setFields] = useState(DEFAULT_IMPORT_FIELDS);
   const [imported, setImported] = useState([]);
   const [importWasComplete, setImportWasComplete] = useState(true);
   const [webhookBusy, setWebhookBusy] = useState(false);
@@ -118,6 +124,35 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
     product.title.toLowerCase().includes(query.trim().toLowerCase())
   ));
 
+  // "Did it actually land?" — an import can outlive the request: the server
+  // reads Printify live and writes every variant, so the client can abort
+  // while the transaction keeps going. Re-reading the shop is the only honest
+  // answer: claiming "failed" for products that were created makes the seller
+  // import them twice, and the Imported badges were what forced them to leave
+  // the page and come back.
+  const recoverAfterFailedImport = async (selectedIds) => {
+    try {
+      const res = await marketplaceService.printifyProducts();
+      const list = res.data?.results || [];
+      setItems(list);
+      const landed = list.filter(
+        (product) => product.imported && selectedIds.includes(product.printify_product_id),
+      );
+      if (landed.length) {
+        const rows = landed.map((product) => ({ id: null, title: product.title, created: true }));
+        setImported(rows);
+        setImportWasComplete(landed.length === selectedIds.length);
+        setSelected(selectedIds.filter((id) => (
+          !landed.some((product) => product.printify_product_id === id)
+        )));
+        onImported?.(rows);
+      }
+      return landed;
+    } catch {
+      return [];
+    }
+  };
+
   const handleImport = async () => {
     if (selected.length === 0) {
       return;
@@ -144,7 +179,24 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
       }
       onImported?.(list);
     } catch (err) {
-      fail(err, t('Import failed.', 'Enpòtasyon an echwe.'));
+      const landed = await recoverAfterFailedImport(selectedIds);
+      if (landed.length) {
+        setError('');
+        showToast?.(
+          landed.length === selectedIds.length
+            ? t(
+              `${landed.length} product(s) imported.`,
+              `${landed.length} pwodwi enpòte.`,
+            )
+            : t(
+              `${landed.length} of ${selectedIds.length} imported — the rest did not land.`,
+              `${landed.length} sou ${selectedIds.length} enpòte — rès la pa antre.`,
+            ),
+          landed.length === selectedIds.length ? 'check-circle' : 'circle-exclamation',
+        );
+      } else {
+        fail(err, t('Import failed.', 'Enpòtasyon an echwe.'));
+      }
     } finally {
       setBusy(false);
     }
@@ -191,6 +243,12 @@ export default function PrintifyImportPanel({ isHt, showToast, onImported, onClo
       </p>
       <p className={styles.propsHint}>
         {t('Choose products to import as physical products. New imports are saved as drafts.', 'Chwazi pwodwi pou enpòte kòm pwodwi fizik. Nouvo enpòtasyon yo sove kòm bouyon.')}
+      </p>
+      <p className={styles.propsHint}>
+        {t(
+          'Shipping info is optional and off by default — it is the slowest lookup. Checkout quotes shipping live anyway.',
+          'Enfòmasyon livrezon opsyonèl e dezaktive pa defo — se li ki pi lant. Kòmand kalkile livrezon an dirèk kanmenm.',
+        )}
       </p>
       <fieldset className={styles.printifyFields} disabled={busy || webhookBusy}>
         <legend>{t('Optional product details', 'Detay pwodwi opsyonèl')}</legend>

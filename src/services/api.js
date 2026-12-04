@@ -1709,10 +1709,14 @@ export const marketplaceService = {
   printifyDisconnect: () => api.delete('marketplace/printify/connection/'),
   printifySetupWebhooks: () => api.post('marketplace/printify/webhooks/setup/'),
   printifyProducts: () => api.get('marketplace/printify/products/'),
+  // Importing is long on purpose: Printify is read live, one shipping lookup
+  // per blueprint, then products + variants are written. The default 45s
+  // axios timeout cut that request off while the server kept writing — the
+  // seller saw "failed" and had to leave the page to discover the products.
   printifyImport: (ids, fields) => api.post('marketplace/printify/import/', {
     printify_product_ids: ids,
     ...(fields ? { fields } : {}),
-  }),
+  }, { timeout: 180000 }),
 };
 
 // ─── Checkout + Payments (Phase 32 + PayPal PRIMARY) ─────────────────────
