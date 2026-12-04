@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { storeService } from './storeService';
 import { API_URL } from '../services/api';
@@ -10,9 +10,10 @@ import {
   readCatalog, rememberCatalog, subscribeCatalogChanged,
 } from './catalogCache';
 
-// How long an open Store page may go without asking the API again. Short
-// enough that a product published after the shopper arrived is visible on
-// its own, long enough to stay invisible in the network panel.
+// How often an open Store page asks whether the catalog changed. The request
+// is a ~60-byte version probe (memoised 30s server-side), not the grid, so
+// this interval is cheap even with many tabs open; only a moved version
+// triggers the real catalogue read.
 const LIVE_REFRESH_MS = 45 * 1000;
 
 // How many products the "New arrivals" rail carries. Enough to read as a
@@ -110,19 +111,66 @@ export default function StoreListPage() {
 
   // Products are keyed by their inputs so a stale result is never shown.
   const [retryTick, setRetryTick] = useState(0);
-  const requestKey = `${q}|${catStatus}|${catId ?? ''}|${kind}|${ordering}|${page}|${retryTick}`;
+  // Set only when the cheap version probe says the catalog MOVED (see below).
+  // It ends up in the refetch's query, so the browser's own short-lived
+  // catalog entry can never answer a post-publish refresh with the old rows.
+  const [liveVersion, setLiveVersion] = useState('');
+  const versionRef = useRef(null);
+  const requestKey = `${q}|${catStatus}|${catId ?? ''}|${kind}|${ordering}|${page}|${retryTick}|${liveVersion}`;
   // Snapshot key: the same query must hit the same cache entry across a
   // retry, so retryTick stays out of it.
   const catalogKey = `${categorySlug}|${q}|${catId ?? ''}|${kind}|${ordering}|${page}`;
   const [products, setProducts] = useState({ key: '', status: 'loading', items: [], count: null, hasNext: false });
 
-  // Live catalogue: a product published while /store is open must reach the
-  // shopper without a reload. The listing revalidates when the tab comes back
-  // into view (focus, visibilitychange, bfcache pageshow), when another tab
-  // announces a publish, and on a slow poll while it stays visible. Deliberately
-  // NOT part of ``requestKey``: a refresh must not swap the grid back to
-  // skeletons, only replace the rows when the response lands.
+  // Live catalogue, in two deliberately separate questions:
+  //
+  //   1. "Did the catalog change?" — the slow poll asks ONLY this, through a
+  //      ~60-byte endpoint the server memoises for 30s. Refetching the grid on
+  //      a timer was the shop's largest needless read: a full page of
+  //      serialized products, per open tab, 80 times an hour.
+  //   2. "Show me the new rows" — only a moved version triggers the real
+  //      fetch, and the version rides along in the query (``_v``) so it cannot
+  //      be answered from the browser's short-lived catalog cache.
+  //
+  // User gestures (returning to the tab, another tab announcing a publish)
+  // still refetch outright: those are the moments a shopper is looking for
+  // something new. ``refreshTick`` stays out of ``requestKey`` so a refresh
+  // never swaps the grid back to skeletons.
   const [refreshTick, setRefreshTick] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const probe = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      storeService.catalogVersion()
+        .then(({ data }) => {
+          const next = String(data?.version || '');
+          if (cancelled || !next) {
+            return;
+          }
+          if (versionRef.current === null) {
+            versionRef.current = next;  // baseline: mounting is not a change
+            return;
+          }
+          if (next !== versionRef.current) {
+            versionRef.current = next;
+            setLiveVersion(next);
+          }
+        })
+        .catch(() => {
+          // The grid's own request already reports a real outage; a failed
+          // probe just means "keep what you have" and must not disturb it.
+        });
+    };
+    probe();
+    const timer = setInterval(probe, LIVE_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
   useEffect(() => {
     const visible = () => typeof document === 'undefined'
       || document.visibilityState !== 'hidden';
@@ -136,13 +184,11 @@ export default function StoreListPage() {
         refresh();
       }
     };
-    const timer = setInterval(refresh, LIVE_REFRESH_MS);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', refresh);
     window.addEventListener('pageshow', refresh);
     const unsubscribe = subscribeCatalogChanged(refresh);
     return () => {
-      clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('pageshow', refresh);
@@ -223,6 +269,11 @@ export default function StoreListPage() {
     if (page > 1) {
       query.page = page;
     }
+    if (liveVersion) {
+      // A post-publish refetch must not be answered by a 15s-old browser
+      // entry: the version names this exact catalog state.
+      query._v = liveVersion;
+    }
     storeService
       .listProducts(Object.keys(query).length ? query : undefined)
       .then(({ data }) => {
@@ -257,7 +308,7 @@ export default function StoreListPage() {
     };
   }, [
     q, categorySlug, catStatus, catId, kind, ordering, page,
-    retryTick, refreshTick, requestKey, catalogKey,
+    retryTick, refreshTick, liveVersion, requestKey, catalogKey,
   ]);
 
   const updateParams = (changes) => {

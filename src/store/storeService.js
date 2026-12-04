@@ -57,6 +57,11 @@ export const storeService = {
     { ordering: '-created_at', page_size: limit },
     STORE_FIRST_SCREEN,
   ),
+  // "Has the Store changed?" — ~60 bytes, memoised 30s on the server. The
+  // open grid polls this instead of refetching the whole catalogue every
+  // 45s: one page of products per tab per poll was the shop's largest
+  // needless read. See marketplace/views/store_version.py.
+  catalogVersion: () => api.get('marketplace/store-version/'),
   listCategories: (signal) => api.get('categories/', {
     params: { scope: 'product' },
     ...(signal ? { signal } : {}),

@@ -10,12 +10,14 @@ import { HelmetProvider } from 'react-helmet-async';
 const listCategories = vi.fn();
 const listProducts = vi.fn();
 const listNewArrivals = vi.fn();
+const catalogVersion = vi.fn();
 
 vi.mock('./storeService', () => ({
   storeService: {
     listCategories: (...args) => listCategories(...args),
     listProducts: (...args) => listProducts(...args),
     listNewArrivals: (...args) => listNewArrivals(...args),
+    catalogVersion: (...args) => catalogVersion(...args),
   },
 }));
 
@@ -40,9 +42,11 @@ describe('StoreListPage', () => {
     listCategories.mockReset();
     listProducts.mockReset();
     listNewArrivals.mockReset();
+    catalogVersion.mockReset();
     // Most tests are about the grid; the rail defaults to empty so it never
     // bleeds into their assertions.
     listNewArrivals.mockResolvedValue({ data: [] });
+    catalogVersion.mockResolvedValue({ data: { version: '1:seed' } });
     clearRecentlyViewed();
     // The listing cache is module-level: without this, a snapshot written by
     // one test is replayed in the next (same query key) and masks a failure.
@@ -241,6 +245,37 @@ describe('StoreListPage', () => {
     act(() => { window.dispatchEvent(new Event('focus')); });
 
     expect(await screen.findByText('New Drop')).toBeTruthy();
+  });
+
+  it('polls only the tiny version probe, and refetches when it moves', async () => {
+    vi.useFakeTimers();
+    try {
+      listCategories.mockResolvedValue({ data: [] });
+      listProducts.mockResolvedValue({
+        data: [{ id: 1, slug: 'poster', title: 'Poster', price: '10.00' }],
+      });
+
+      renderAt('/store');
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(listProducts).toHaveBeenCalledTimes(1);
+
+      // Nothing published: the open grid spends one ~60-byte probe, not a page.
+      await act(async () => { await vi.advanceTimersByTimeAsync(45 * 1000); });
+      expect(listProducts).toHaveBeenCalledTimes(1);
+      expect(catalogVersion.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+      // A publish moves the version → the grid refetches, cache-busted.
+      catalogVersion.mockResolvedValue({ data: { version: '2:publish' } });
+      listProducts.mockResolvedValue({
+        data: [{ id: 2, slug: 'new-drop', title: 'New Drop', price: '12.00' }],
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(45 * 1000); });
+
+      expect(listProducts).toHaveBeenLastCalledWith({ _v: '2:publish' });
+      expect(screen.getByText('New Drop')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('revalidates when another tab announces a published product', async () => {
