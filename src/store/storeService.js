@@ -3,7 +3,7 @@
  * All prices, stock and totals come from the backend; this module never
  * computes authoritative values.
  */
-import api, { retryGet } from '../services/api';
+import api, { retryGet, interactionService } from '../services/api';
 
 // The two reads that ARE the storefront's first screen (the listing and a
 // product page) get the resilient path:
@@ -65,6 +65,18 @@ export const storeService = {
     retryGet(`marketplace/products/${encodeURIComponent(slugOrId)}/`, undefined, STORE_FIRST_SCREEN),
   // Up to 8 live products related by category (seller fallback).
   listRelated: (id) => api.get(`marketplace/products/${encodeURIComponent(id)}/related/`),
+  // Rail analytics — one impression per card rendered, one click per opened
+  // card. Guests are fine: interactionService attaches their persisted
+  // anon_key, and both land under source 'product_related' so the rail's
+  // CTR and its conversions are measurable on their own. Fire-and-forget:
+  // a failed event never blocks shopping.
+  trackRailEvent: (productId, event) => interactionService.log({
+    item_type: 'product',
+    item_id: productId,
+    action: event === 'click' ? 'card_click' : 'card_impression',
+    source: 'product_related',
+    metadata: { rail: 'related' },
+  }),
   // One seller's live catalog (the catalog API filters on seller username).
   listSellerProducts: (username, params) => api.get('marketplace/products/', {
     params: { seller: username, ...(params || {}) },

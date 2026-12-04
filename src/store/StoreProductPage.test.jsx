@@ -13,6 +13,7 @@ const listFavorites = vi.fn();
 const listRelated = vi.fn();
 const addFavorite = vi.fn();
 const removeFavorite = vi.fn();
+const trackRailEvent = vi.fn();
 let mockUser = null;
 
 vi.mock('./storeService', () => ({
@@ -25,6 +26,7 @@ vi.mock('./storeService', () => ({
     listRelated: (...args) => listRelated(...args),
     addFavorite: (...args) => addFavorite(...args),
     removeFavorite: (...args) => removeFavorite(...args),
+    trackRailEvent: (...args) => trackRailEvent(...args),
   },
 }));
 
@@ -59,6 +61,9 @@ const renderPage = () =>
     <HelmetProvider>
       <MemoryRouter initialEntries={['/store/products/poster']}>
         <Routes>
+          {/* Literal route first: a rail click navigates to the related
+              product, and these tests only care about the event. */}
+          <Route path="/store/products/tee" element={<p>TEE PAGE</p>} />
           <Route path="/store/products/:slug" element={<StoreProductPage />} />
           <Route path="/store/cart" element={<p>CART PAGE</p>} />
           <Route path="/store/login" element={<p>LOGIN PAGE</p>} />
@@ -79,6 +84,7 @@ describe('StoreProductPage', () => {
     listRelated.mockReset().mockResolvedValue({ data: [] });
     addFavorite.mockReset();
     removeFavorite.mockReset();
+    trackRailEvent.mockReset();
   });
 
   it('retries when the product request fails', async () => {
@@ -194,6 +200,21 @@ describe('StoreProductPage', () => {
     expect(listRelated).toHaveBeenCalledWith(5);
     expect(screen.getByRole('link', { name: 'View Tee' }).getAttribute('href')).toBe('/store/products/tee');
     expect(screen.getByRole('link', { name: 'See all in Store' }).getAttribute('href')).toBe('/store');
+  });
+
+  it('reports rail impressions and clicks so the rail can be measured', async () => {
+    listRelated.mockResolvedValue({
+      data: [{ ...product, id: 6, slug: 'tee', title: 'Tee', variants: [] }],
+    });
+    renderPage();
+
+    expect(await screen.findByRole('heading', { name: 'You may also like' })).toBeTruthy();
+    // The card was rendered → one impression, no more.
+    await waitFor(() => expect(trackRailEvent).toHaveBeenCalledWith(6, 'impression'));
+    expect(trackRailEvent.mock.calls.filter(([, event]) => event === 'impression')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('link', { name: 'View Tee' }));
+    expect(trackRailEvent).toHaveBeenCalledWith(6, 'click');
   });
 
   it('shows published reviews from other buyers', async () => {

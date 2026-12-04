@@ -256,6 +256,31 @@ export default function StoreProductPage() {
     };
   }, [loadedId, relatedRetry]);
 
+  // Rail measurement: one impression per card actually rendered, and one
+  // click per opened card. Impressions are de-duplicated here (a re-render
+  // must not inflate the count); clicks are not, they are the numerator.
+  // Both are fire-and-forget — an analytics failure never blocks shopping.
+  const railSeenRef = useRef('');
+  useEffect(() => {
+    if (related.status !== 'ready') return;
+    const key = related.items.map((item) => item.id).join(',');
+    if (!key || railSeenRef.current === key) return;
+    railSeenRef.current = key;
+    related.items.forEach((item) => storeService.trackRailEvent(item.id, 'impression'));
+  }, [related]);
+
+  // Which rail product was opened. Resolved from the link's href because the
+  // shared ProductCard owns its own anchor and the ids live in the rail.
+  const onRailClick = (event) => {
+    const anchor = event.target.closest?.('a');
+    if (!anchor) return;
+    const href = anchor.getAttribute('href') || '';
+    const opened = related.items.find((item) => (
+      href.endsWith(`/store/products/${encodeURIComponent(item.slug || item.id)}`)
+    ));
+    if (opened) storeService.trackRailEvent(opened.id, 'click');
+  };
+
   // Comments: a failure here never hides the product, it only replaces the
   // list with a retry. Public read — signed-out visitors see them too.
   useEffect(() => {
@@ -766,7 +791,7 @@ export default function StoreProductPage() {
             </p>
           )}
           {related.status === 'ready' && (
-            <ul className="store-grid">
+            <ul className="store-grid" data-rail="related" onClick={onRailClick}>
               {related.items.map((item) => (
                 <ProductCard key={item.id} product={item} />
               ))}
