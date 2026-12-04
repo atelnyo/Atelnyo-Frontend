@@ -258,7 +258,9 @@ export default function StoreProductPage() {
 
   // Rail measurement: one impression per card actually rendered, and one
   // click per opened card. Impressions are de-duplicated here (a re-render
-  // must not inflate the count); clicks are not, they are the numerator.
+  // must not inflate the count) and sent as ONE batch — the interaction log
+  // accepts a list, so a rail of eight cards used to mean eight POSTs for one
+  // render. Clicks stay one per request: they are the numerator.
   // Both are fire-and-forget — an analytics failure never blocks shopping.
   const railSeenRef = useRef('');
   useEffect(() => {
@@ -266,7 +268,7 @@ export default function StoreProductPage() {
     const key = related.items.map((item) => item.id).join(',');
     if (!key || railSeenRef.current === key) return;
     railSeenRef.current = key;
-    related.items.forEach((item) => storeService.trackRailEvent(item.id, 'impression'));
+    storeService.trackRailImpressions(related.items.map((item) => item.id));
   }, [related]);
 
   // Which rail product was opened. Resolved from the link's href because the

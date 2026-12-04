@@ -31,6 +31,19 @@ function guestHeaders(guestToken) {
 
 const ORDER_LANGS = ['ht', 'en', 'fr', 'es'];
 
+// One rail event, in the shape ``POST /api/analytics/interaction/`` expects.
+// ``source`` is what makes the rail measurable on its own (see
+// marketplace/services/rail_metrics.py), so every rail event carries it.
+function railEvent(productId, event) {
+  return {
+    item_type: 'product',
+    item_id: productId,
+    action: event === 'click' ? 'card_click' : 'card_impression',
+    source: 'product_related',
+    metadata: { rail: 'related' },
+  };
+}
+
 /**
  * Active interface language, sent with the order so guest emails (receipt,
  * shipping, delivery, claim link) render in the language the shopper used.
@@ -75,13 +88,20 @@ export const storeService = {
   // anon_key, and both land under source 'product_related' so the rail's
   // CTR and its conversions are measurable on their own. Fire-and-forget:
   // a failed event never blocks shopping.
-  trackRailEvent: (productId, event) => interactionService.log({
-    item_type: 'product',
-    item_id: productId,
-    action: event === 'click' ? 'card_click' : 'card_impression',
-    source: 'product_related',
-    metadata: { rail: 'related' },
-  }),
+  trackRailEvent: (productId, event) => interactionService.log(railEvent(productId, event)),
+  // The whole rail in ONE request. ``/analytics/interaction/`` already accepts
+  // a list (capped at 50 per batch), so eight separate ``card_impression``
+  // POSTs per product page were eight round trips for a single render — on a
+  // page whose whole point is being cheap to watch.
+  trackRailImpressions: (productIds) => {
+    const entries = (productIds || [])
+      .filter((id) => id != null)
+      .map((id) => railEvent(id, 'impression'));
+    if (!entries.length) {
+      return Promise.resolve();
+    }
+    return interactionService.log(entries);
+  },
   // One seller's live catalog (the catalog API filters on seller username).
   listSellerProducts: (username, params) => api.get('marketplace/products/', {
     params: { seller: username, ...(params || {}) },

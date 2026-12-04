@@ -14,6 +14,7 @@ const listRelated = vi.fn();
 const addFavorite = vi.fn();
 const removeFavorite = vi.fn();
 const trackRailEvent = vi.fn();
+const trackRailImpressions = vi.fn();
 let mockUser = null;
 
 vi.mock('./storeService', () => ({
@@ -27,6 +28,7 @@ vi.mock('./storeService', () => ({
     addFavorite: (...args) => addFavorite(...args),
     removeFavorite: (...args) => removeFavorite(...args),
     trackRailEvent: (...args) => trackRailEvent(...args),
+    trackRailImpressions: (...args) => trackRailImpressions(...args),
   },
 }));
 
@@ -85,6 +87,7 @@ describe('StoreProductPage', () => {
     addFavorite.mockReset();
     removeFavorite.mockReset();
     trackRailEvent.mockReset();
+    trackRailImpressions.mockReset();
   });
 
   it('retries when the product request fails', async () => {
@@ -209,12 +212,29 @@ describe('StoreProductPage', () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'You may also like' })).toBeTruthy();
-    // The card was rendered → one impression, no more.
-    await waitFor(() => expect(trackRailEvent).toHaveBeenCalledWith(6, 'impression'));
-    expect(trackRailEvent.mock.calls.filter(([, event]) => event === 'impression')).toHaveLength(1);
+    // The card was rendered → one impression, and the whole rail ships as ONE
+    // batched request (eight separate POSTs per page view was the cost).
+    await waitFor(() => expect(trackRailImpressions).toHaveBeenCalledWith([6]));
+    expect(trackRailImpressions).toHaveBeenCalledTimes(1);
+    expect(trackRailEvent).not.toHaveBeenCalledWith(6, 'impression');
 
     fireEvent.click(screen.getByRole('link', { name: 'View Tee' }));
     expect(trackRailEvent).toHaveBeenCalledWith(6, 'click');
+  });
+
+  it('sends the whole rail in one batched impression request', async () => {
+    listRelated.mockResolvedValue({
+      data: [
+        { ...product, id: 6, slug: 'tee', title: 'Tee', variants: [] },
+        { ...product, id: 7, slug: 'mug', title: 'Mug', variants: [] },
+        { ...product, id: 8, slug: 'cap', title: 'Cap', variants: [] },
+      ],
+    });
+
+    renderPage();
+
+    await waitFor(() => expect(trackRailImpressions).toHaveBeenCalledTimes(1));
+    expect(trackRailImpressions).toHaveBeenCalledWith([6, 7, 8]);
   });
 
   it('shows published reviews from other buyers', async () => {
