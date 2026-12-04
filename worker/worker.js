@@ -574,6 +574,8 @@ CRITICAL RULES:
 //   • the client keeps the API's own Cache-Control (this is server-side only)
 const EDGE_CACHE_TTL_SECONDS = 60;
 const EDGE_CACHE_PATHS = [
+  // NOTE: the Store catalog (/api/marketplace/products/…) is deliberately
+  // absent — see EDGE_CACHE_EXCLUDES.
   '/api/config/public/',
   '/api/themes/active/',
   '/api/categories/',
@@ -589,9 +591,21 @@ const EDGE_CACHE_PATHS = [
   '/api/legal/policies/',
 ];
 
+// NEVER edge-cached, even if an ``api.atelnyo.site/*`` route is added to this
+// Worker later. That hostname bypasses this file today (verified in
+// production: its /robots.txt answers with the backend's ``max-age=14400``,
+// not the ``max-age=3600`` set below), so the whole edge-cache branch is
+// dormant — but the Store must stay out of it if that ever changes. The grid
+// and the rail are the one place where a 60-second stale copy IS a product
+// bug: a listing published a minute ago would simply be missing, and the
+// shopper cannot tell why. Freshness there is Django's job (short, private
+// Cache-Control) plus the SPA's 45s revalidation, never a shared cache.
+const EDGE_CACHE_EXCLUDES = ['/api/marketplace/products/'];
+
 function _edgeCacheable(request, path) {
   if (request.method !== 'GET') return false;
   if (request.headers.get('Authorization') || request.headers.get('Cookie')) return false;
+  if (EDGE_CACHE_EXCLUDES.some((p) => path.startsWith(p))) return false;
   return EDGE_CACHE_PATHS.some((p) => path === p.slice(0, -1) || path.startsWith(p));
 }
 

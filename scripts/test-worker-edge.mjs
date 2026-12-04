@@ -89,6 +89,16 @@ await hit(api('/api/me/'));
 await hit(api('/api/me/'));
 assert.equal(fetchCalls.length, 2, '/api/me/ must not be cached');
 
+// 5b. The Store catalog is never edge-cached. A 60s stale listing would hide
+// a product that was just published, and the shopper has no reload cue (see
+// EDGE_CACHE_EXCLUDES in worker.js).
+fetchCalls = [];
+useFreshCache();
+await hit(api('/api/marketplace/products/?page_size=1'));
+await hit(api('/api/marketplace/products/?page_size=1'));
+await hit(api('/api/marketplace/products/42/related/'));
+assert.equal(fetchCalls.length, 3, 'Store catalog reads must always reach the API');
+
 // 6. A different query string is a different cache entry.
 fetchCalls = [];
 useFreshCache();
@@ -285,6 +295,6 @@ assert.equal(realAsset.status, 200);
 assert.ok((realAsset.headers.get('Content-Type') || '').startsWith('text/javascript'),
   `a real chunk keeps its MIME type, got ${realAsset.headers.get('Content-Type')}`);
 
-console.log('worker edge cache: 8 cases OK');
+console.log('worker edge cache: 9 cases OK');
 console.log('worker store-only gate: 12 cases OK');
 console.log('worker asset fallback: 2 cases OK');
