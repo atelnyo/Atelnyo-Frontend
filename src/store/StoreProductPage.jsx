@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { storeService } from './storeService';
 import { readCachedProduct, rememberProduct } from './productCache';
@@ -154,6 +154,18 @@ export default function StoreProductPage() {
       cancelled = true;
     };
   }, [slug, productRetry, location.state]);
+
+  // A product opened from a long listing must start at the top of the page,
+  // not at the listing's scroll offset (which lands on the reviews/footer
+  // and makes the click look like it did nothing). Runs before paint.
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') return;
+    try {
+      window.scrollTo(0, 0);
+    } catch {
+      // Scroll reset is cosmetic; never block the product render.
+    }
+  }, [slug]);
 
   // Local-only browsing history; never sent to the server.
   useEffect(() => {
@@ -726,7 +738,13 @@ export default function StoreProductPage() {
             >
               ‹
             </button>
-            <img className="store-product__main" src={gallery[activeImg]} alt={p.title || ''} />
+            <img
+              className="store-product__main"
+              src={gallery[activeImg]}
+              alt={p.title || ''}
+              decoding="async"
+              fetchpriority="high"
+            />
             <button
               type="button"
               className="store-gallery__arrow store-gallery__arrow--next"
@@ -754,7 +772,7 @@ export default function StoreProductPage() {
                     aria-pressed={i === activeImg}
                     onClick={() => setActiveImg(i)}
                   >
-                    <img src={src} alt="" />
+                    <img src={src} alt="" loading="lazy" decoding="async" />
                   </button>
                 </li>
               ))}

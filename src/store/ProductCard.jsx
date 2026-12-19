@@ -58,12 +58,17 @@ export default function ProductCard({ product: p, savedId, onFavoriteChange }) {
   const [favoriteId, setFavoriteId] = useState(savedId ?? null);
   const [favBusy, setFavBusy] = useState(false);
   const images = [p.image_url, ...(Array.isArray(p.gallery) ? p.gallery : [])].filter(Boolean);
-  // Hover/focus/touch = intent to open: warm the lazy chunk and the API
-  // response while the shopper is still deciding. The click then renders
-  // from history state/cache instead of waiting on the network.
+  // Hover/focus/touch = intent to open: warm the lazy chunk, the API
+  // response and the cover image while the shopper is still deciding. The
+  // click then renders from history state/cache instead of waiting on the
+  // network or decoding the image from scratch.
   const warmProduct = () => {
     prefetchProductRoute();
     prefetchProduct(p.slug || p.id);
+    if (p.image_url && typeof window !== 'undefined' && typeof window.Image === 'function') {
+      const img = new window.Image();
+      img.src = p.image_url;
+    }
   };
   const [imgIdx, setImgIdx] = useState(0);
   const [imgError, setImgError] = useState(false);
@@ -204,6 +209,7 @@ export default function ProductCard({ product: p, savedId, onFavoriteChange }) {
         onMouseEnter={warmProduct}
         onFocus={warmProduct}
         onTouchStart={warmProduct}
+        onPointerDown={warmProduct}
       >
         <div className="store-card__media" onMouseEnter={onMediaEnter} onMouseMove={onMediaMove} onMouseLeave={onMediaLeave}>
           {images.length > 0 && !imgError ? (
@@ -285,7 +291,17 @@ export default function ProductCard({ product: p, savedId, onFavoriteChange }) {
         {isSaved ? '♥' : '♡'}
       </button>
       {hasVariants ? (
-        <Link to={href} className="store-card__add">Choose options</Link>
+        <Link
+          to={href}
+          state={{ storeProduct: p }}
+          className="store-card__add"
+          onMouseEnter={warmProduct}
+          onFocus={warmProduct}
+          onTouchStart={warmProduct}
+          onPointerDown={warmProduct}
+        >
+          Choose options
+        </Link>
       ) : (
         <div className="store-card__actions">
           <button
