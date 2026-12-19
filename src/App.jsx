@@ -1147,8 +1147,29 @@ function App() {
   // Loaded before the notification effects below so they know the mode
   // before polling endpoints the backend closes with 503 in store_only.
   const [platformMode, setPlatformMode] = useState(() => platformModeState());
-  useEffect(() => { loadPlatformMode().then(setPlatformMode); }, []);
+  const [platformModeReady, setPlatformModeReady] = useState(false);
+  useEffect(() => {
+    loadPlatformMode().then((state) => {
+      setPlatformMode(state);
+      setPlatformModeReady(true);
+    });
+  }, []);
   useEffect(() => subscribeToPlatformMode(setPlatformMode), []);
+  // Re-check when the tab comes back: a Store tab left open follows the
+  // admin switch without a reload, and it stops calling closed APIs as soon
+  // as the platform tips into Store-only.
+  useEffect(() => {
+    const sync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      loadPlatformMode().then(setPlatformMode);
+    };
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, []);
   const storeOnly = platformMode.mode === 'store_only';
   // ─── Notification bell state ──────────────────────────────────────
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
@@ -1449,18 +1470,24 @@ function App() {
     // stale anonymous role and every self-service gate (apply_creator,
     // apply_spotlight, save_talent, etc.) stays DENY even though the
     // user just logged in successfully.
-    permissionManager.refreshPermissionsMatrix().catch(() => {});
+    if (!isStoreOnly()) {
+      permissionManager.refreshPermissionsMatrix().catch(() => {});
+    }
     // Fetch Session and Progress for the new user
     sessionService.get().then(sRes => {
       if (sRes.data.current_tab) {setActiveTab(sRes.data.current_tab);}
     }).catch(() => {});
-    progressService.getAll().then(pRes => {
-      setUserProgress(pRes.data);
-    }).catch(() => {});
-    favoriteService.getAll().then(fRes => {
-      const favs = Array.isArray(fRes.data) ? fRes.data : (fRes.data?.results || []);
-      setFavorites(favs.map(f => f?.course).filter(Boolean));
-    }).catch(() => {});
+    // Store-only closes /api/progress/, /api/favorites/ and /api/permissions/:
+    // ask for them only when the platform is actually open.
+    if (!isStoreOnly()) {
+      progressService.getAll().then(pRes => {
+        setUserProgress(pRes.data);
+      }).catch(() => {});
+      favoriteService.getAll().then(fRes => {
+        const favs = Array.isArray(fRes.data) ? fRes.data : (fRes.data?.results || []);
+        setFavorites(favs.map(f => f?.course).filter(Boolean));
+      }).catch(() => {});
+    }
     // Phase 3 — restore backend-persisted language + accessibility prefs
     // after login (cross-device truth). Non-blocking: a failed/missing
     // restore must never prevent the user from landing in the app, and it
@@ -1500,7 +1527,9 @@ function App() {
       })
       .catch(() => {});
     // ─── Register for web push notifications (lazy-loaded) ────────
-    _loadFirebase().then(({ registerPushNotifications, sendTestPush }) => {
+    // /api/push/ is closed in Store-only mode, so the registration POST
+    // would only earn a 503.
+    if (!isStoreOnly()) _loadFirebase().then(({ registerPushNotifications, sendTestPush }) => {
       registerPushNotifications((foregroundMsg) => {
         showToast(
           `🔔 ${foregroundMsg.title} — ${foregroundMsg.body}`,
@@ -1551,7 +1580,9 @@ function App() {
     }
     // Wipe EVERYTHING auth-related.
     // ─── Unregister FCM push token (lazy-loaded, best-effort) ──────
-    _loadFirebase().then(m => m.unregisterToken()).catch(() => {});
+    if (!isStoreOnly()) {
+      _loadFirebase().then(m => m.unregisterToken()).catch(() => {});
+    }
     clearTokenPair();
     // §38-§39 — Clear learning drafts + session states on logout.
     // User A's learning work must not leak into User B's session.
@@ -1566,7 +1597,9 @@ function App() {
     // browsing session after logout still sees apply_creator=true
     // and the Easter egg sections stay visible on the next Settings
     // open (even though the user is no longer signed in).
-    permissionManager.refreshPermissionsMatrix().catch(() => {});
+    if (!isStoreOnly()) {
+      permissionManager.refreshPermissionsMatrix().catch(() => {});
+    }
     setUser(null);
     setUserProgress([]);
     setActiveTab('explore');
@@ -1684,12 +1717,15 @@ function App() {
             }
           }).catch(() => {});
 
-          // Load Progress & Favorites
-          progressService.getAll().then(pRes => setUserProgress(pRes.data)).catch(() => {});
-          favoriteService.getAll().then(fRes => {
-            const favs = Array.isArray(fRes.data) ? fRes.data : (fRes.data?.results || []);
-            setFavorites(favs.map(f => f?.course).filter(Boolean));
-          }).catch(() => {});
+          // Load Progress & Favorites — closed in Store-only mode, so the
+          // boot check must not call them there (every call would be a 503).
+          if (!isStoreOnly()) {
+            progressService.getAll().then(pRes => setUserProgress(pRes.data)).catch(() => {});
+            favoriteService.getAll().then(fRes => {
+              const favs = Array.isArray(fRes.data) ? fRes.data : (fRes.data?.results || []);
+              setFavorites(favs.map(f => f?.course).filter(Boolean));
+            }).catch(() => {});
+          }
         })
         .catch((err) => {
           console.error("Auth error:", err);
@@ -1825,11 +1861,18 @@ function App() {
   // so the first NON-Store route loads it instead — the feed is still
   // ready by the time the shopper leaves the Store.
   const catalogueLocation = useLocation();
-  const inStoreFunnel = /(^|\/)store(\/|$)/.test(catalogueLocation.pathname || '');
+  // Every Store page, including the buyer's account and order pages, is
+  // part of the shop: it never needs the platform course feed.
+  const inStoreFunnel = /(^|\/)(store|account|order)(\/|$)/.test(catalogueLocation.pathname || '');
   const coursesLoadedRef = useRef(false);
 
   useEffect(() => {
-    if (coursesLoadedRef.current || inStoreFunnel) return undefined;
+    // Wait until the store-only switch has been read: firing the course
+    // feed before that would send /api/courses/ (a closed 503) from a
+    // Store-only boot.
+    if (coursesLoadedRef.current || inStoreFunnel || storeOnly || !platformModeReady) {
+      return undefined;
+    }
     coursesLoadedRef.current = true;
     // Async fetch: synchronous first-statement setState resets the
     // skeleton before the network request — same intentional pattern
@@ -1862,7 +1905,7 @@ function App() {
         showToast('Erè nan koneksyon ak sèvè a: ' + (err.response?.statusText || err.message), 'exclamation-triangle');
       })
       .finally(() => setIsLoadingCourses(false));
-  }, [inStoreFunnel]);
+  }, [inStoreFunnel, storeOnly, platformModeReady]);
 
   const handleSearch = (query) => {
     const filtered = courses.filter(course => 
@@ -2404,7 +2447,9 @@ function App() {
 
   // Phase 58 u2014 pull-to-refresh on main content when installed as PWA
   usePullToRefresh(() => {
-    if (isLoadingCourses) return;
+    // The course feed is closed in Store-only mode and unused on a Store
+    // route, so pulling down must not ask for it.
+    if (isLoadingCourses || isStoreOnly() || inStoreFunnel) return;
     import('./hooks/useHaptic').then(m => m.default()?.success?.()).catch(() => {});
     setIsLoadingCourses(true);
     courseService.getAll()

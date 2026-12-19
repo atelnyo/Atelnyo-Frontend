@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { isStoreOnly } from '../services/platformMode';
+import { platformModeState, subscribeToPlatformMode } from '../services/platformMode';
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { cartCount, loadCart, setCartOwner } from './cart';
@@ -21,6 +21,11 @@ export default function StoreLayout() {
   const navRef = useRef(null);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  // Follow the Store-only switch while the page is open so the header and
+  // footer links never point at a closed platform route.
+  const [mode, setMode] = useState(() => platformModeState());
+  useEffect(() => subscribeToPlatformMode(setMode), []);
+  const storeOnly = mode.mode === 'store_only';
 
   // Close the mobile menu on a click outside it or on Escape.
   useEffect(() => {
@@ -152,7 +157,7 @@ export default function StoreLayout() {
                 The panel link goes to SHEETS.ADMIN_DASHBOARD: the bare
                 /sheet/admin matches no route, so it fell through to
                 CatchAllRoute → /404 → back to /store and looked dead. */}
-            {isStoreOnly() ? (
+            {storeOnly ? (
               (user?.is_staff || user?.is_superuser) ? (
                 // Staff land in the Store-only workspace: products (Studio,
                 // scoped to Products) and the switch that reopens the
@@ -238,7 +243,7 @@ export default function StoreLayout() {
           {/* Store-only: "/" redirects back to /store, so "Back to Atelnyo"
               would be a dead loop here (the header already handles this).
               Point at the announcement page instead. */}
-          {isStoreOnly() ? (
+          {storeOnly ? (
             <Link to="/global">Platform status</Link>
           ) : (
             <Link to="/">Back to Atelnyo</Link>
