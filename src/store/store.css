@@ -81,17 +81,17 @@
   background: var(--store-navy); color: #fff; text-align: center; font-size: 12px;
 }
 
-.store-main { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+.store-main { max-width: 1200px; margin: 0 auto; padding: 16px 16px 24px; }
 .store-title { font-size: 1.5rem; margin: 0 0 16px; }
 /* Home page title: visually hidden on desktop (header brand shows instead), visible on phones (header brand hidden). */
 .store-listing__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.store-categories { display: flex; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; gap: 8px; margin: 0 0 20px; padding-bottom: 4px; }
+.store-categories { display: flex; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; gap: 8px; margin: 0 0 14px; padding-bottom: 4px; }
 .store-categories a { flex: 0 0 auto; padding: 6px 14px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.85rem; text-decoration: none; color: inherit; }
 .store-categories a.is-active { background: var(--store-navy); border-color: var(--store-navy); color: #fff; }
 /* Live-product count beside a category name; a chip with no products is not
    rendered at all (see StoreListPage), so this number is never 0. */
 .store-categories__count { margin-left: 6px; font-size: 0.75rem; opacity: 0.7; }
-.store-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
+.store-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; }
 .store-toolbar__count { margin: 0; font-size: 0.9rem; }
 .store-toolbar__sort, .store-toolbar__kind { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; }
 .store-toolbar__sort select, .store-toolbar__kind select { min-width: 160px; height: 36px; padding: 6px 10px; border: 1px solid #cfd6e0; border-radius: 4px; background: #fff; color: #1b2a4a; font: inherit; -webkit-appearance: menulist; appearance: auto; }
@@ -296,7 +296,7 @@
      "Buy now" side by side; at 180px they always had to stack. */
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
 }
-.store-recent { margin: 22px 0 28px; }
+.store-recent { margin: 24px 0 0; }
 .store-recent__head {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 12px; margin-bottom: 12px;
@@ -323,7 +323,7 @@
 
 /* "New arrivals" — the same shelf shape as "Recently viewed", so the two
    rails read as one family instead of two different widgets. */
-.store-new { margin: 0 0 26px; }
+.store-new { margin: 24px 0 0; }
 .store-new__head {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 12px; margin-bottom: 12px;
@@ -571,7 +571,7 @@
 }
 @media (max-width: 640px) {
   .store-header__brand { display: none; }
-  .store-listing__title { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; font-size: 1.5rem; margin: 0 0 16px; }
+  .store-listing__title { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; font-size: 1.5rem; margin: 0 0 10px; }
 }
 
 /* Product detail (Store-only). Estimates from the visual spec; refine by screenshot. */
@@ -1000,7 +1000,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin: 0 0 22px;
+  margin: 22px 0 0;
   padding: 0;
 }
 .store-trust a {

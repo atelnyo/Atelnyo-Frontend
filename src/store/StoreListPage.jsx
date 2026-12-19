@@ -447,44 +447,6 @@ export default function StoreListPage() {
         </label>
       </div>
 
-      {onHome && <StoreTrustStrip />}
-
-      {!categorySlug && !q && page === 1 && recent.length > 0 && (
-        <section className="store-recent" aria-labelledby="store-recent-title">
-          <div className="store-recent__head">
-            <h2 id="store-recent-title">Recently viewed</h2>
-            <button
-              type="button"
-              className="store-recent__clear"
-              onClick={() => { clearRecentlyViewed(); setRecent([]); }}
-            >
-              Clear
-            </button>
-          </div>
-          <ul className="store-recent__rail">
-            {recent.slice(0, 4).map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {onHome && newArrivals.length > 0 && (
-        <section className="store-new" aria-labelledby="store-new-title">
-          <div className="store-new__head">
-            <h2 id="store-new-title">New arrivals</h2>
-            <a className="store-new__feed" href={FEED_URL} type="application/rss+xml">
-              RSS feed
-            </a>
-          </div>
-          <ul className="store-new__rail">
-            {newArrivals.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </ul>
-        </section>
-      )}
-
       {current.status === 'loading' && (
         <ul className="store-skeleton-grid" aria-label="Loading products" role="status">
           {Array.from({ length: 8 }).map((_, idx) => (
@@ -547,6 +509,44 @@ export default function StoreListPage() {
           </button>
         </nav>
       )}
+
+      {!categorySlug && !q && page === 1 && recent.length > 0 && (
+        <section className="store-recent" aria-labelledby="store-recent-title">
+          <div className="store-recent__head">
+            <h2 id="store-recent-title">Recently viewed</h2>
+            <button
+              type="button"
+              className="store-recent__clear"
+              onClick={() => { clearRecentlyViewed(); setRecent([]); }}
+            >
+              Clear
+            </button>
+          </div>
+          <ul className="store-recent__rail">
+            {recent.slice(0, 4).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {onHome && newArrivals.length > 0 && (
+        <section className="store-new" aria-labelledby="store-new-title">
+          <div className="store-new__head">
+            <h2 id="store-new-title">New arrivals</h2>
+            <a className="store-new__feed" href={FEED_URL} type="application/rss+xml">
+              RSS feed
+            </a>
+          </div>
+          <ul className="store-new__rail">
+            {newArrivals.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {onHome && <StoreTrustStrip />}
     </section>
   );
 }
