@@ -23,6 +23,7 @@ const COPY = {
     reopen: 'Reouvèti',
     comingSoon: 'Ap vini byento',
     cta: 'Antre nan Store a',
+    guide: 'Li gid Store konplè a',
     studio: 'Kreyatè: jere pwodwi w nan Studio',
     foot: 'Anyen pa efase — tout paj yo retounen menm jan lè platfòm lan ouvri ankò.',
   },
@@ -32,6 +33,7 @@ const COPY = {
     reopen: 'Reopening',
     comingSoon: 'Coming soon',
     cta: 'Enter the Store',
+    guide: 'Read the full Store guide',
     studio: 'Creators: manage your products in Studio',
     foot: 'Nothing is deleted — every page comes back exactly as it was when the platform reopens.',
   },
@@ -41,6 +43,7 @@ const COPY = {
     reopen: 'Réouverture',
     comingSoon: 'Bientôt',
     cta: 'Entrer dans la Boutique',
+    guide: 'Lire le guide complet de la Boutique',
     studio: 'Créateurs : gérez vos produits dans le Studio',
     foot: 'Rien n’est supprimé — chaque page revient telle quelle à la réouverture.',
   },
@@ -50,6 +53,7 @@ const COPY = {
     reopen: 'Reapertura',
     comingSoon: 'Próximamente',
     cta: 'Entrar en la Tienda',
+    guide: 'Leer la guía completa de la Tienda',
     studio: 'Creadores: gestionen sus productos en el Estudio',
     foot: 'No se elimina nada: cada página vuelve tal cual cuando la plataforma reabra.',
   },
@@ -57,6 +61,12 @@ const COPY = {
 
 export default function StoreOnlyNotice({ lang = 'en', reopenTarget = '', showStudioLink = false }) {
   const copy = COPY[lang] || COPY.en;
+  const guideUrls = {
+    ht: 'https://global.atelnyo.site/ht/articles/atelnyo-ap-fonksyone-an-mod-boutik/',
+    en: 'https://global.atelnyo.site/en/articles/atelnyo-store-only-platform/',
+    fr: 'https://global.atelnyo.site/fr/articles/atelnyo-fonctionne-en-mode-boutique/',
+    es: 'https://global.atelnyo.site/es/articles/atelnyo-funciona-en-modo-solo-tienda/',
+  };
 
   return (
     <div
@@ -105,6 +115,17 @@ export default function StoreOnlyNotice({ lang = 'en', reopenTarget = '', showSt
         >
           {copy.cta}
         </Link>
+
+        <p style={{ margin: '14px 0 0', fontSize: '14px' }}>
+          <a
+            href={guideUrls[lang] || guideUrls.en}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: 'inherit', opacity: 0.9, textDecoration: 'underline' }}
+          >
+            {copy.guide}
+          </a>
+        </p>
 
         {showStudioLink && (
           <p style={{ margin: '18px 0 0', fontSize: '14px' }}>

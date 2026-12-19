@@ -271,7 +271,16 @@ export default function StoreLayout() {
               would be a dead loop here (the header already handles this).
               Point at the announcement page instead. */}
           {storeOnly ? (
-            <Link to="/global">Platform status</Link>
+            <>
+              <Link to="/global">Platform status</Link>
+              <a
+                href="https://global.atelnyo.site/en/articles/atelnyo-store-only-platform/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Full Store guide
+              </a>
+            </>
           ) : (
             <Link to="/">Back to Atelnyo</Link>
           )}
