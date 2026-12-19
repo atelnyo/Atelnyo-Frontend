@@ -55,6 +55,8 @@ const KEY_LABELS = {
   // AI & Monitoring
   gemini_api_key:       { en: 'Gemini API Key',              ht: 'Gemini Kle API' },
   ai_services_enabled:  { en: 'AI Services',                 ht: 'Sèvis AI' },
+  creole_stt_enabled:   { en: 'Creole speech-to-text (Whisper)', ht: 'Transkripsyon vwa kreyòl (Whisper)' },
+  pdf_export_enabled:   { en: 'PDF export (fpdf2)',          ht: 'Ekspò PDF (fpdf2)' },
   sentry_dsn:           { en: 'Sentry DSN',                  ht: 'Sentry DSN' },
   // Authentication
   google_client_id:     { en: 'Google Client ID',            ht: 'Google Kle Kliyan' },
@@ -107,6 +109,16 @@ const CONFIG_GROUPS = [
     keys: ['platform_mode', 'reopen_target', 'store_only_allow_studio'],
   },
   {
+    key: 'memory',
+    icon: 'fa-microchip',
+    title: { en: 'Memory — heavy features', ht: 'Memwa — fonksyon lou' },
+    desc: {
+      en: 'Each switch loads a big library into RAM only when it is ON. Turn one OFF and that library is never imported: the related endpoint answers 503 (or falls back), nothing is deleted. Use these to keep a 512MB server alive. Measured cost: Whisper ~500MB, Gemini ~100MB, PDF ~50MB, Firebase ~30MB.',
+      ht: 'Chak switch chaje yon gwo bibliyotèk nan RAM sèlman lè li OUVÈ. Fèmen youn: bibliyotèk la pa janm enpòte, endpoint la reponn 503 (oswa li pran yon lòt chemen), anyen pa efase. Se pou kenbe yon sèvè 512MB an vi. Pri mezire: Whisper ~500MB, Gemini ~100MB, PDF ~50MB, Firebase ~30MB.',
+    },
+    keys: ['creole_stt_enabled', 'ai_services_enabled', 'push_notifications_enabled', 'pdf_export_enabled'],
+  },
+  {
     key: 'payments',
     icon: 'fa-credit-card',
     title: { en: 'Payments', ht: 'Peman' },
@@ -128,7 +140,7 @@ const CONFIG_GROUPS = [
     icon: 'fa-bell',
     title: { en: 'Notifications', ht: 'Notifikasyon' },
     desc: { en: 'Firebase push notification credentials', ht: 'Kle notifikasyon Firebase' },
-    keys: ['firebase_server_key', 'firebase_credentials_json', 'push_notifications_enabled'],
+    keys: ['firebase_server_key', 'firebase_credentials_json'],
   },
   {
     key: 'firebase-web',
@@ -145,8 +157,11 @@ const CONFIG_GROUPS = [
     key: 'ai',
     icon: 'fa-robot',
     title: { en: 'AI & Monitoring', ht: 'AI & Siveyans' },
-    desc: { en: 'Gemini API key and Sentry error monitoring', ht: 'Kle Gemini ak siveyans erè Sentry' },
-    keys: ['gemini_api_key', 'ai_services_enabled', 'sentry_dsn'],
+    desc: {
+      en: 'Gemini API key, Sentry monitoring, and the Whisper switch. Turn Creole speech-to-text OFF to free ~500MB of RAM: /transcribe/ then answers 503 and the app keeps its own fallback.',
+      ht: 'Kle Gemini, siveyans Sentry, ak switch Whisper la. Fèmen transkripsyon vwa kreyòl la pou lage ~500MB RAM: /transcribe/ ap reponn 503 epi app lan kenbe pwòp solisyon l.',
+    },
+    keys: ['gemini_api_key', 'sentry_dsn'],
   },
   {
     key: 'auth',
@@ -159,7 +174,10 @@ const CONFIG_GROUPS = [
     key: 'general',
     icon: 'fa-sliders',
     title: { en: 'General', ht: 'Jeneral' },
-    desc: { en: 'Feature toggles and platform limits', ht: 'Toggles ak limit platfòm' },
+    desc: {
+      en: 'Live switches: Signups Enabled (closes /api/signup/), Creator Applications (closes new applications), Max Upload (MB) (lowers the image size cap). The other keys are stored but not enforced by the API yet.',
+      ht: 'Switch ki mache tout bon: Enskripsyon (fèmen /api/signup/), Aplikasyon Kreyatè (fèmen nouvo aplikasyon), Max Upload (MB) (bese limit gwosè imaj). Lòt kle yo sere, men API a pa aplike yo ankò.',
+    },
     keys: [
       'signups_enabled', 'creator_apply_enabled', 'marketplace_enabled',
       'max_upload_mb', 'session_timeout_minutes', 'maintenance_message',

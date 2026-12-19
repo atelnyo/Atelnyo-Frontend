@@ -178,7 +178,15 @@ export default function StoreCartPage() {
   // shipping may be needed — otherwise "Proceed to Payment" shows with no
   // address form and the server rejects the order for missing shipping.
   const detailsReady = items.every((line) => details[line.productId] !== undefined);
-  const requiresShipping = items.some((line) => details[line.productId]?.kind === 'physical') || !detailsReady;
+  // A failed lookup settles to ``null`` (checkout must not wait forever), but
+  // it tells us nothing about the kind: treat it as shipping-capable so a
+  // physical line is never sent without a destination. Only digital is proven
+  // safe to skip.
+  const kindUnknown = items.some((line) => {
+    const detail = details[line.productId];
+    return detail === null || detail === undefined;
+  });
+  const requiresShipping = items.some((line) => details[line.productId]?.kind === 'physical') || kindUnknown;
   const hasPrintifyItems = items.some((line) => details[line.productId]?.printify_product_id);
   // A resumed order already captured its shipping address/method.
   // Require shipping details upfront for NEW physical items only.

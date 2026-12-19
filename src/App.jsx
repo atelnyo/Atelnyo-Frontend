@@ -1109,7 +1109,7 @@ function App() {
     const hasToken =
       localStorage.getItem('access_token') ||
       localStorage.getItem('token');
-    if (!hasToken) return;
+    if (!hasToken || isStoreOnly()) return;
     activityFeedService.unreadCount().catch(() => {});
   }, []);
   // Wire the three continuity contracts: noteActive on interactions
@@ -1143,6 +1143,13 @@ function App() {
   const [showCloudShellHint, setShowCloudShellHint] = useState(false);
   // Legal & Fact Policies — consent banner and violation notice
   const [showViolationNotice, setShowViolationNotice] = useState(false);
+  // ─── Store-only mode (admin panel → Platform access) ────────────────
+  // Loaded before the notification effects below so they know the mode
+  // before polling endpoints the backend closes with 503 in store_only.
+  const [platformMode, setPlatformMode] = useState(() => platformModeState());
+  useEffect(() => { loadPlatformMode().then(setPlatformMode); }, []);
+  useEffect(() => subscribeToPlatformMode(setPlatformMode), []);
+  const storeOnly = platformMode.mode === 'store_only';
   // ─── Notification bell state ──────────────────────────────────────
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   // Triggers a one-shot bell swing animation when a new notification
@@ -1180,9 +1187,9 @@ function App() {
   }, []);
 
   const fetchUnreadCount = useCallback(async () => {
-    // Store-only mode: /api/notifications/ is closed by the backend, so the
+    // Store-only mode: /api/activity/feed/ is closed by the backend, so the
     // 30s poll would only log 503s. Nothing renders the bell in this mode.
-    if (!user || isStoreOnly()) return;
+    if (!user || storeOnly) return;
     try {
       const res = await activityFeedService.unreadCount();
       const count = res?.data?.unread ?? 0;
@@ -1207,7 +1214,7 @@ function App() {
     } catch {
       // best-effort
     }
-  }, [user]);
+  }, [user, storeOnly]);
 
   useEffect(() => {
     // fetchUnreadCount is async — the setState calls happen inside a
@@ -1217,10 +1224,10 @@ function App() {
     // While the live notification socket is open it carries every
     // update in real time; the poll is only the reconciliation fallback
     // (socket down / token rejected / reconnecting).
-    if (notifWsConnected) { return undefined; }
+    if (storeOnly || notifWsConnected) { return undefined; }
     const interval = setInterval(fetchUnreadCount, 30000);
     return () => clearInterval(interval);
-  }, [fetchUnreadCount, notifWsConnected]);
+  }, [fetchUnreadCount, notifWsConnected, storeOnly]);
 
   // ─── Real-time notification socket ─────────────────────────────
   // Opens on login, closes on logout. The server pushes new
@@ -1229,7 +1236,7 @@ function App() {
   // unread count — exactly like a foreground push, but without
   // waiting for the 30s poll.
   useEffect(() => {
-    if (!user) {
+    if (!user || storeOnly) {
       disconnectNotificationSocket();
       // The teardown branch resets socket state synchronously — same
       // pattern as the poll effect below.
@@ -1297,7 +1304,7 @@ function App() {
       },
     });
     return () => disconnectNotificationSocket();
-  }, [user]);
+  }, [user, storeOnly]);
 
 // Declared before the proposal handlers below (their useCallback deps
   // reference showToast — a const referenced in a deps array before its
@@ -2493,10 +2500,6 @@ function App() {
   // back button paints a page whose API is closed. Staff keep /sheet/admin
   // so the switch can always be turned back off; Studio stays reachable
   // when ``store_only_allow_studio`` is on (sellers must add products).
-  const [platformMode, setPlatformMode] = useState(() => platformModeState());
-  useEffect(() => { loadPlatformMode().then(setPlatformMode); }, []);
-  useEffect(() => subscribeToPlatformMode(setPlatformMode), []);
-  const storeOnly = platformMode.mode === 'store_only';
   const storeOnlyAllowed = isStoreRoute
     || effectivePathname === '/global'
     // The shop's own footer links to terms/privacy; a Store that cannot show

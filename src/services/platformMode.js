@@ -19,6 +19,9 @@ import { getPublicConfig } from './publicConfig';
 
 let state = { mode: 'full', reopenTarget: '', allowStudio: true };
 const listeners = new Set();
+// Shared in-flight default load: App, ThemeContext and Header all ask for
+// the mode at boot — one network round-trip serves them all.
+let inflightLoad = null;
 
 function normalize(data) {
   return {
@@ -65,25 +68,33 @@ export function subscribeToPlatformMode(listener) {
  * ``force`` bypasses the cache — used right after the admin flips it.
  */
 export async function loadPlatformMode({ force = false } = {}) {
-  try {
-    // /api/platform-mode/ first: it resolves the mode with NO database when
-    // the DB is unavailable (falls back to the server's PLATFORM_MODE env
-    // var), so the switch still reaches the browser during a quota outage.
-    const res = await api.get(
-      'platform-mode/',
-      force ? { params: { _: Date.now() } } : undefined,
-    );
-    publish(normalize(res?.data));
-    return state;
-  } catch (_) {
-    // Older deployments that predate the endpoint, or a proxy error.
+  if (!force && inflightLoad) return inflightLoad;
+  const run = (async () => {
     try {
-      publish(normalize(await getPublicConfig({ force })));
+      // /api/platform-mode/ first: it resolves the mode with NO database when
+      // the DB is unavailable (falls back to the server's PLATFORM_MODE env
+      // var), so the switch still reaches the browser during a quota outage.
+      const res = await api.get(
+        'platform-mode/',
+        force ? { params: { _: Date.now() } } : undefined,
+      );
+      publish(normalize(res?.data));
+      return state;
     } catch (_) {
-      // Keep the last known mode (see the module docstring).
+      // Older deployments that predate the endpoint, or a proxy error.
+      try {
+        publish(normalize(await getPublicConfig({ force })));
+      } catch (_) {
+        // Keep the last known mode (see the module docstring).
+      }
     }
+    return state;
+  })();
+  if (!force) {
+    inflightLoad = run;
+    run.finally(() => { if (inflightLoad === run) inflightLoad = null; });
   }
-  return state;
+  return run;
 }
 
 /** Test seam: drop the module state back to "everything open". */

@@ -68,19 +68,31 @@ export const useAuthStore = create((set, get) => ({
 
   /** Set tokens from login/refresh response */
   setTokens: (access, refresh) => {
-    if (access) localStorage.setItem('access_token', access);
-    if (refresh) localStorage.setItem('refresh_token', refresh);
+    // Storage can throw (private mode, exhausted quota). The session must
+    // still work in memory: a throw here used to surface as a failed login
+    // even though the API had accepted the credentials.
+    try {
+      if (access) localStorage.setItem('access_token', access);
+      if (refresh) localStorage.setItem('refresh_token', refresh);
+    } catch {
+      // Keep the tokens in the store alone; the refresh interceptor still
+      // uses them until the tab closes.
+    }
     set({ accessToken: access, _refreshToken: refresh });
   },
 
   /** Clear all auth state (internal — called by async logout action) */
   clearAuth: () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    // The cached profile must not outlive the session: the Store cart reads it
-    // to pick its owner, and a shared browser must not keep showing the last
-    // account after sign-out.
-    localStorage.removeItem('user');
+    try {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      // The cached profile must not outlive the session: the Store cart reads
+      // it to pick its owner, and a shared browser must not keep showing the
+      // last account after sign-out.
+      localStorage.removeItem('user');
+    } catch {
+      // Storage unavailable — the in-memory session below still clears.
+    }
     set({ ...initialState, loading: false, _refreshToken: null });
     broadcastUser(null);
   },

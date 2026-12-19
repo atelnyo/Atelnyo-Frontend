@@ -29,6 +29,7 @@ import React, {
   useMemo,
 } from 'react';
 import { themeService } from '../services/themeApi';
+import { isStoreOnly, loadPlatformMode, subscribeToPlatformMode } from '../services/platformMode';
 
 // ─── Constants ──────────────────────────────────────────────────────────
 
@@ -277,16 +278,30 @@ export function ThemeProvider({ children }) {
   // ── Fetch active theme from backend on mount ──
   const [backendTheme, setBackendTheme] = useState(null);
   useEffect(() => {
-    themeService.getActive()
-      .then((res) => {
-        const data = res?.data ?? res;
-        if (data?.slug) setActiveThemeSlug(data.slug);
-        if (data?.token_overrides && Object.keys(data.token_overrides).length > 0) {
-          setBackendTheme(data);
-          applyTokenOverrides(data.token_overrides);
-        }
-      })
-      .catch(() => { /* backend unavailable — use localStorage/local defaults */ });
+    let cancelled = false;
+    const loadTheme = () => {
+      // /api/themes/ is a closed module in store_only mode: calling it only
+      // produces a 503 on every boot. Local defaults carry the Store.
+      if (isStoreOnly()) return;
+      themeService.getActive()
+        .then((res) => {
+          if (cancelled) return;
+          const data = res?.data ?? res;
+          if (data?.slug) setActiveThemeSlug(data.slug);
+          if (data?.token_overrides && Object.keys(data.token_overrides).length > 0) {
+            setBackendTheme(data);
+            applyTokenOverrides(data.token_overrides);
+          }
+        })
+        .catch(() => { /* backend unavailable — use localStorage/local defaults */ });
+    };
+    // Wait for the shared mode request so a store_only boot never fires a
+    // closed-endpoint call, and refetch if the owner reopens the platform.
+    loadPlatformMode().then(() => { if (!cancelled) loadTheme(); });
+    const unsubscribe = subscribeToPlatformMode((state) => {
+      if (state.mode !== 'store_only') loadTheme();
+    });
+    return () => { cancelled = true; unsubscribe(); };
   }, []);
 
   /** Inject backend token_overrides onto :root. */
@@ -301,6 +316,7 @@ export function ThemeProvider({ children }) {
 
   // ── Refresh theme from backend ──
   const refreshFromBackend = useCallback(async () => {
+    if (isStoreOnly()) return;
     try {
       const res = await themeService.getActive();
       const data = res?.data ?? res;

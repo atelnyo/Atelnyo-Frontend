@@ -18,6 +18,7 @@ import React, { useState, useRef, useEffect, startTransition } from 'react';
 import { useLocation } from 'react-router-dom';
 import useSafeNavigate from '../hooks/useSafeNavigate';
 import { creatorProfileService, enrollmentService, messagesService } from '../services/api';
+import { isStoreOnly, loadPlatformMode, subscribeToPlatformMode } from '../services/platformMode';
 import { SHEETS } from '../routes/sheets';
 import { getUserIdentity } from '../utils/userIdentity';
 import { t2 } from '../utils/i18n';
@@ -81,6 +82,12 @@ const Header = ({
     }
     let cancelled = false;
     const load = () => {
+      // Messaging is a closed module in store_only mode — polling it only
+      // logs 503s, and the Store has no DM badge.
+      if (isStoreOnly()) {
+        if (!cancelled) setUnreadMessages(0);
+        return;
+      }
       messagesService.unreadCount()
         .then((res) => {
           if (!cancelled) {
@@ -89,13 +96,16 @@ const Header = ({
         })
         .catch(() => {});
     };
-    load();
+    // Wait for the shared mode request before the first poll.
+    loadPlatformMode().then(() => { if (!cancelled) load(); });
     const timer = setInterval(load, 60000);
     window.addEventListener('focus', load);
+    const unsubscribe = subscribeToPlatformMode(() => load());
     return () => {
       cancelled = true;
       clearInterval(timer);
       window.removeEventListener('focus', load);
+      unsubscribe();
     };
   }, [user?.id, location.pathname]);
 
