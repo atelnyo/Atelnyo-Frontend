@@ -274,11 +274,18 @@ export default function StoreLayout() {
             <>
               <Link to="/global">Platform status</Link>
               <a
-                href="https://global.atelnyo.site/en/articles/atelnyo-store-only-platform/"
+                href="https://global.atelnyo.site/en/articles/shopping-at-atelnyo-store/"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Full Store guide
+                Buyer guide
+              </a>
+              <a
+                href="https://global.atelnyo.site/en/articles/selling-on-atelnyo-store/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Seller guide
               </a>
             </>
           ) : (

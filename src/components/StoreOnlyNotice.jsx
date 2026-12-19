@@ -23,7 +23,9 @@ const COPY = {
     reopen: 'Reouvèti',
     comingSoon: 'Ap vini byento',
     cta: 'Antre nan Store a',
-    guide: 'Li gid Store konplè a',
+    guides: 'Gid Store',
+    buyerGuide: 'Achte nan Store la',
+    sellerGuide: 'Vann nan Store la',
     studio: 'Kreyatè: jere pwodwi w nan Studio',
     foot: 'Anyen pa efase — tout paj yo retounen menm jan lè platfòm lan ouvri ankò.',
   },
@@ -33,7 +35,9 @@ const COPY = {
     reopen: 'Reopening',
     comingSoon: 'Coming soon',
     cta: 'Enter the Store',
-    guide: 'Read the full Store guide',
+    guides: 'Store guides',
+    buyerGuide: 'Shop on Atelnyo Store',
+    sellerGuide: 'Sell on Atelnyo Store',
     studio: 'Creators: manage your products in Studio',
     foot: 'Nothing is deleted — every page comes back exactly as it was when the platform reopens.',
   },
@@ -43,7 +47,9 @@ const COPY = {
     reopen: 'Réouverture',
     comingSoon: 'Bientôt',
     cta: 'Entrer dans la Boutique',
-    guide: 'Lire le guide complet de la Boutique',
+    guides: 'Guides de la Boutique',
+    buyerGuide: 'Acheter sur Atelnyo Store',
+    sellerGuide: 'Vendre sur Atelnyo Store',
     studio: 'Créateurs : gérez vos produits dans le Studio',
     foot: 'Rien n’est supprimé — chaque page revient telle quelle à la réouverture.',
   },
@@ -53,7 +59,9 @@ const COPY = {
     reopen: 'Reapertura',
     comingSoon: 'Próximamente',
     cta: 'Entrar en la Tienda',
-    guide: 'Leer la guía completa de la Tienda',
+    guides: 'Guías de la Tienda',
+    buyerGuide: 'Comprar en Atelnyo Store',
+    sellerGuide: 'Vender en Atelnyo Store',
     studio: 'Creadores: gestionen sus productos en el Estudio',
     foot: 'No se elimina nada: cada página vuelve tal cual cuando la plataforma reabra.',
   },
@@ -61,11 +69,27 @@ const COPY = {
 
 export default function StoreOnlyNotice({ lang = 'en', reopenTarget = '', showStudioLink = false }) {
   const copy = COPY[lang] || COPY.en;
-  const guideUrls = {
-    ht: 'https://global.atelnyo.site/ht/articles/atelnyo-ap-fonksyone-an-mod-boutik/',
-    en: 'https://global.atelnyo.site/en/articles/atelnyo-store-only-platform/',
-    fr: 'https://global.atelnyo.site/fr/articles/atelnyo-fonctionne-en-mode-boutique/',
-    es: 'https://global.atelnyo.site/es/articles/atelnyo-funciona-en-modo-solo-tienda/',
+  const guides = {
+    ht: [
+      ['https://global.atelnyo.site/ht/articles/achte-nan-boutik-atelnyo/', copy.buyerGuide],
+      ['https://global.atelnyo.site/ht/articles/vann-nan-boutik-atelnyo/', copy.sellerGuide],
+      ['https://global.atelnyo.site/ht/articles/atelnyo-ap-fonksyone-an-mod-boutik/', 'Estati platfòm nan'],
+    ],
+    en: [
+      ['https://global.atelnyo.site/en/articles/shopping-at-atelnyo-store/', copy.buyerGuide],
+      ['https://global.atelnyo.site/en/articles/selling-on-atelnyo-store/', copy.sellerGuide],
+      ['https://global.atelnyo.site/en/articles/atelnyo-store-only-platform/', 'Platform status'],
+    ],
+    fr: [
+      ['https://global.atelnyo.site/fr/articles/acheter-sur-la-boutique-atelnyo/', copy.buyerGuide],
+      ['https://global.atelnyo.site/fr/articles/vendre-sur-la-boutique-atelnyo/', copy.sellerGuide],
+      ['https://global.atelnyo.site/fr/articles/atelnyo-fonctionne-en-mode-boutique/', 'État de la plateforme'],
+    ],
+    es: [
+      ['https://global.atelnyo.site/es/articles/comprar-en-atelnyo-store/', copy.buyerGuide],
+      ['https://global.atelnyo.site/es/articles/vender-en-atelnyo-store/', copy.sellerGuide],
+      ['https://global.atelnyo.site/es/articles/atelnyo-funciona-en-modo-solo-tienda/', 'Estado de la plataforma'],
+    ],
   };
 
   return (
@@ -116,16 +140,18 @@ export default function StoreOnlyNotice({ lang = 'en', reopenTarget = '', showSt
           {copy.cta}
         </Link>
 
-        <p style={{ margin: '14px 0 0', fontSize: '14px' }}>
-          <a
-            href={guideUrls[lang] || guideUrls.en}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: 'inherit', opacity: 0.9, textDecoration: 'underline' }}
-          >
-            {copy.guide}
-          </a>
-        </p>
+        <nav aria-label={copy.guides} style={{ margin: '18px 0 0', fontSize: '14px' }}>
+          <strong>{copy.guides}</strong>
+          <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'grid', gap: '6px' }}>
+            {(guides[lang] || guides.en).map(([href, label]) => (
+              <li key={href}>
+                <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', opacity: 0.9 }}>
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
         {showStudioLink && (
           <p style={{ margin: '18px 0 0', fontSize: '14px' }}>
