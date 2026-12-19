@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import legacy from '@vitejs/plugin-legacy'
 
 // Codespace hostname for HMR WebSocket
 const codespaceHost = process.env.CODESPACES && process.env.CODESPACE_NAME
@@ -8,7 +9,19 @@ const codespaceHost = process.env.CODESPACES && process.env.CODESPACE_NAME
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // Old Android WebView / older iOS Safari cannot parse optional chaining,
+    // nullish coalescing or ES2020 syntax. The modern bundle alone leaves
+    // those phones on a blank white boot shell, so emit a nomodule legacy
+    // bundle with polyfills for browsers without ES module support.
+    legacy({
+      targets: ['defaults', 'not IE 11'],
+      modernTargets: 'edge>=79, firefox>=67, chrome>=64, safari>=12, chromeAndroid>=64, ios_saf>=12',
+      modernPolyfills: true,
+      renderLegacyChunks: true,
+    }),
+  ],
   // ─── Vitest (T031) — unit tests for hooks/utils/services ───
   // jsdom environment; setup file loads jest-dom matchers. Tests live
   // co-located as src/**/*.test.js(x).
@@ -62,8 +75,9 @@ export default defineConfig({
     }
   },
   build: {
-    // Target modern browsers — smaller bundles, no polyfills for IE11
-    target: 'es2020',
+    // Keep the modern bundle parseable by Chrome 64 / Safari 12 (the
+    // module-supporting floor); plugin-legacy covers browsers below that.
+    target: ['es2017', 'safari12'],
     // Enable CSS code splitting (each lazy route gets its own CSS chunk)
     cssCodeSplit: true,
     // Source maps only in dev (prod builds are smaller without them)
