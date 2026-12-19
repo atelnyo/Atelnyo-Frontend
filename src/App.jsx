@@ -172,6 +172,7 @@ const StoreFavoritesPage = lazy(() => import('./store/StoreFavoritesPage'));
 const StoreAccountPage = lazy(() => import('./store/StoreAccountPage'));
 const StoreOrderDetailPage = lazy(() => import('./store/StoreOrderDetailPage'));
 const StoreLoginPage = lazy(() => import('./store/StoreLoginPage'));
+const StoreInfoPage = lazy(() => import('./store/StoreInfoPage'));
 const PortfolioDetail    = lazy(() => import('./components/PortfolioDetail'));
 const PolicyPageView = lazy(() => import('./components/legal/PolicyPageView'));
 const LegalIndexPage = lazy(() => import('./components/legal/LegalIndexPage'));
@@ -3929,6 +3930,10 @@ function App() {
               nothing that answers 503. The page itself gates on staff. */}
           <Route path="manage" element={<StoreManagePage />} />
           <Route path="favorites" element={<StoreFavoritesPage />} />
+          {/* Trust / information pages: static, no API, reachable in Store-only. */}
+          <Route path="about" element={<StoreInfoPage page="about" />} />
+          <Route path="faq" element={<StoreInfoPage page="faq" />} />
+          <Route path="shipping-returns" element={<StoreInfoPage page="shipping" />} />
           {/* Bare section URLs carry no slug to render, so they used to fall
               through to StoreNotFound ("Page not found"). Send them to the
               listing instead — the real pages are products/:slug,

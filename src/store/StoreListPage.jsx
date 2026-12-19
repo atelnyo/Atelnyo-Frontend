@@ -4,10 +4,12 @@ import { storeService } from './storeService';
 import { API_URL } from '../services/api';
 import SEOHead from '../components/shared/SEOHead';
 import ProductCard from './ProductCard';
+import StoreTrustStrip from './StoreTrustStrip';
 import { clearRecentlyViewed, loadRecentlyViewed } from './recentlyViewed';
 import { prefetchProductRoute } from './prefetchProductRoute';
 import {
   readCatalog, rememberCatalog, subscribeCatalogChanged,
+  readCategories, rememberCategories, readNewArrivals, rememberNewArrivals,
 } from './catalogCache';
 
 // How often an open Store page asks whether the catalog changed. The request
@@ -67,19 +69,23 @@ export default function StoreListPage() {
   }, []);
 
   // One category fetch powers both the nav and the category-page lookup.
-  // null means "still loading"; [] means the request finished empty/failed.
-  const [categories, setCategories] = useState(null);
+  // The last snapshot paints immediately on a return visit; the request
+  // still runs to refresh it. null means "still loading"; [] means the
+  // request finished empty/failed.
+  const [categories, setCategories] = useState(() => readCategories());
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
     storeService.listCategories(controller.signal)
       .then(({ data }) => {
+        const rows = Array.isArray(data) ? data : data?.results || [];
+        rememberCategories(rows);
         if (!cancelled) {
-          setCategories(Array.isArray(data) ? data : data?.results || []);
+          setCategories(rows);
         }
       })
       .catch(() => {
-        if (!cancelled) setCategories([]);
+        if (!cancelled) setCategories((prev) => prev ?? []);
       });
     return () => {
       cancelled = true;
@@ -202,7 +208,7 @@ export default function StoreListPage() {
   // follows the same live refresh as the grid: a product published while
   // the shopper is looking at the Store appears in the rail too.
   const onHome = !categorySlug && !q && !kind && !ordering && page === 1;
-  const [newArrivals, setNewArrivals] = useState([]);
+  const [newArrivals, setNewArrivals] = useState(() => readNewArrivals() || []);
   useEffect(() => {
     if (!onHome) {
       return undefined;
@@ -210,18 +216,17 @@ export default function StoreListPage() {
     let cancelled = false;
     storeService.listNewArrivals(NEW_ARRIVALS_LIMIT)
       .then(({ data }) => {
-        if (cancelled) {
-          return;
+        const items = (Array.isArray(data) ? data : data?.results || [])
+          .slice(0, NEW_ARRIVALS_LIMIT);
+        rememberNewArrivals(items);
+        if (!cancelled) {
+          setNewArrivals(items);
         }
-        const items = Array.isArray(data) ? data : data?.results || [];
-        setNewArrivals(items.slice(0, NEW_ARRIVALS_LIMIT));
       })
       .catch(() => {
-        // The rail is a bonus on top of the grid: a failed fetch leaves it
-        // out rather than turning the home page into an error state.
-        if (!cancelled) {
-          setNewArrivals([]);
-        }
+        // The rail is a bonus on top of the grid: a failed fetch keeps the
+        // last snapshot (or an empty rail) instead of turning the home page
+        // into an error state.
       });
     return () => {
       cancelled = true;
@@ -441,6 +446,8 @@ export default function StoreListPage() {
           </select>
         </label>
       </div>
+
+      {onHome && <StoreTrustStrip />}
 
       {!categorySlug && !q && page === 1 && recent.length > 0 && (
         <section className="store-recent" aria-labelledby="store-recent-title">

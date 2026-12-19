@@ -261,6 +261,7 @@ export default function StoreOrderDetailPage() {
     try {
       const { data } = await storeService.cancelOrder(orderId, guestToken);
       setOrder(data);
+      window.dispatchEvent(new Event('store-orders-changed'));
       setCancelConfirm(false);
       setCancelNotice({
         kind: 'ok',

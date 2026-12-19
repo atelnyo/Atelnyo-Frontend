@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { platformModeState, subscribeToPlatformMode } from '../services/platformMode';
-import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { cartCount, loadCart, setCartOwner } from './cart';
 import { useAuthStore } from './useAuthStore';
 import { storeService } from './storeService';
+import { prefetchStoreRoutes } from './prefetchStoreRoutes';
 import './store.css';
 
 export default function StoreLayout() {
   const navigate = useNavigate();
-  const location = useLocation();
   const [params] = useSearchParams();
   const [query, setQuery] = useState(params.get('q') || '');
   const [count, setCount] = useState(() => cartCount(loadCart()));
@@ -46,6 +46,12 @@ export default function StoreLayout() {
     };
   }, [menuOpen]);
 
+  // Warm the other Store page chunks once the first screen is idle, so
+  // Cart / Account / About open without waiting for a JS download.
+  useEffect(() => {
+    prefetchStoreRoutes();
+  }, []);
+
   useEffect(() => {
     const refresh = () => setCount(cartCount(loadCart()));
     window.addEventListener('storage', refresh);
@@ -71,23 +77,41 @@ export default function StoreLayout() {
       return undefined;
     }
     let cancelled = false;
-    storeService
-      .listOrders()
-      .then((res) => {
-        if (cancelled) {
-          return;
-        }
-        const data = res?.data ?? res;
-        const rows = Array.isArray(data) ? data : (data?.results || []);
-        setUnpaidCount(rows.filter((order) => order?.status === 'pending').length);
-      })
-      .catch(() => {
-        // A badge is a hint, never an error surface in the header.
-      });
+    // Refresh on sign-in, tab focus and an explicit order-changed event —
+    // NOT on every route change. The old dependency on location.pathname
+    // fired a full orders request on every Store navigation (listing →
+    // product → cart), which competed with the page's own data for ~1s.
+    const load = () => {
+      storeService
+        .listOrders()
+        .then((res) => {
+          if (cancelled) {
+            return;
+          }
+          const data = res?.data ?? res;
+          const rows = Array.isArray(data) ? data : (data?.results || []);
+          setUnpaidCount(rows.filter((order) => order?.status === 'pending').length);
+        })
+        .catch(() => {
+          // A badge is a hint, never an error surface in the header.
+        });
+    };
+    const onVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        load();
+      }
+    };
+    load();
+    window.addEventListener('store-orders-changed', load);
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      window.removeEventListener('store-orders-changed', load);
+      window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [user, location.pathname]);
+  }, [user]);
 
   const onSearch = (e) => {
     e.preventDefault();
@@ -238,6 +262,9 @@ export default function StoreLayout() {
       <footer className="store-footer">
         <nav aria-label="Store footer">
           <Link to="/store">All products</Link>
+          <Link to="/store/about">About the Store</Link>
+          <Link to="/store/faq">FAQ</Link>
+          <Link to="/store/shipping-returns">Shipping &amp; returns</Link>
           <Link to="/store/cart">Cart</Link>
           <Link to="/store/favorites">Favorites</Link>
           {/* Store-only: "/" redirects back to /store, so "Back to Atelnyo"

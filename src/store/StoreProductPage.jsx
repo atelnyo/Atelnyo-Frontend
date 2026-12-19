@@ -6,6 +6,7 @@ import { useAuthStore } from './useAuthStore';
 import { addToCart, loadCart, saveCart } from './cart';
 import SEOHead from '../components/shared/SEOHead';
 import ProductCard from './ProductCard';
+import StoreTrustStrip from './StoreTrustStrip';
 import { recordRecentlyViewed } from './recentlyViewed';
 import { consumePendingFavorite, rememberPendingFavorite } from './pendingFavorite';
 
@@ -552,6 +553,7 @@ export default function StoreProductPage() {
           </div>
         </div>
         <p className="store-product__stock">{outOfStock ? 'Out of stock' : 'In stock'}</p>
+        <StoreTrustStrip compact />
         {notice.text && (
           <p role="status" className={`store-product__notice${notice.kind === 'ok' ? ' is-ok' : ''}`}>
             {notice.text}

@@ -46,9 +46,48 @@ export function rememberCatalog(key, data) {
   return data;
 }
 
+// ── Small side caches for the home page ───────────────────────────────
+// Categories and the "New arrivals" rail are public, short-lived data that
+// the listing remounts on every visit (listing → product → back), so a
+// shopper used to wait for both requests again. Snapshotting them makes the
+// return paint instant; the normal request still runs to refresh them.
+const SIDE_TTL_MS = 5 * 60 * 1000;
+let categoriesEntry = null;
+let newArrivalsEntry = null;
+
+function readSide(entry) {
+  if (!entry) return null;
+  if (Date.now() - entry.at > SIDE_TTL_MS) return null;
+  return entry.data;
+}
+
+export function readCategories() {
+  return readSide(categoriesEntry);
+}
+
+export function rememberCategories(data) {
+  if (Array.isArray(data)) {
+    categoriesEntry = { data, at: Date.now() };
+  }
+  return data;
+}
+
+export function readNewArrivals() {
+  return readSide(newArrivalsEntry);
+}
+
+export function rememberNewArrivals(data) {
+  if (Array.isArray(data)) {
+    newArrivalsEntry = { data, at: Date.now() };
+  }
+  return data;
+}
+
 /** Test / account-switch helper — public catalogue data only. */
 export function clearCatalog() {
   cache.clear();
+  categoriesEntry = null;
+  newArrivalsEntry = null;
 }
 
 // ── "A product was just published" ─────────────────────────────────────

@@ -485,6 +485,8 @@ export default function StoreCartPage() {
       setProviderShippingConfirmation(null);
       setConfirmProviderShipping(false);
       setMessage('');
+      // The pending order changes the header's unpaid badge.
+      window.dispatchEvent(new Event('store-orders-changed'));
       // Stay in "preparing" until the buttons have actually rendered: the
       // config fetch + PayPal SDK download + render used to happen against
       // an empty area under the button, which reads as "checkout is broken"
@@ -534,6 +536,7 @@ export default function StoreCartPage() {
       setConfirmProviderShipping(false);
       setMessage(`Payment received for order #${orderId}.`);
       setStatus('idle');
+      window.dispatchEvent(new Event('store-orders-changed'));
     } catch (err) {
       const body = err?.response?.data || {};
       if (body.code === 'shipping_confirmation_required' && body.shipping_address) {
@@ -554,6 +557,7 @@ export default function StoreCartPage() {
     setStatus('idle');
     try {
       await storeService.cancelOrder(pendingId, '');
+      window.dispatchEvent(new Event('store-orders-changed'));
       setBlockedPending((rows) => rows.filter((row) => String(row.id) !== String(pendingId)));
       setPendingBusy(false);
       await onCheckout(false);
