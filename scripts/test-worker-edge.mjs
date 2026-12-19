@@ -166,7 +166,7 @@ assert.equal(res.status, 200, 'the Store must stay reachable');
 // 11. store_only: the root is redirected too (a visitor typing atelnyo.site),
 // and PERMANENTLY: `/` is the address that should carry the Store's authority
 // for this whole phase. Closed modules keep their 302 (case 9) — those URLs
-// come back in March 2027 and must not be reported as permanently moved.
+// come back when the platform reopens and must not be reported as permanently moved.
 res = await hit(page('/'));
 assert.equal(res.status, 301, 'the root must consolidate on /store with a 301');
 assert.equal(res.headers.get('Location'), '/store');

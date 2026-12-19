@@ -29,7 +29,7 @@ describe('platformMode', () => {
   it('reads the mode, reopening label and Studio flag from public config', async () => {
     getPublicConfig.mockResolvedValue({
       platform_mode: 'store_only',
-      reopen_target: '  March 2027  ',
+      reopen_target: '  Coming soon  ',
       store_only_allow_studio: false,
     });
 
@@ -37,7 +37,7 @@ describe('platformMode', () => {
 
     expect(state).toEqual({
       mode: 'store_only',
-      reopenTarget: 'March 2027',
+      reopenTarget: 'Coming soon',
       allowStudio: false,
     });
     expect(isStoreOnly()).toBe(true);
@@ -61,7 +61,7 @@ describe('platformMode', () => {
 
   it('prefers /api/platform-mode/, which works without the database', async () => {
     api.get.mockResolvedValue({
-      data: { platform_mode: 'store_only', reopen_target: 'March 2027', source: 'environment' },
+      data: { platform_mode: 'store_only', reopen_target: 'Coming soon', source: 'environment' },
     });
 
     const state = await loadPlatformMode();

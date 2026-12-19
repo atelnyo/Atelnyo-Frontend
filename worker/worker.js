@@ -801,7 +801,7 @@ export default {
     // The ROOT is the one 301: `/` is the URL that should carry the Store's
     // authority for the whole Store-only phase, and it is the address people
     // type. Every other closed module keeps a 302 — /explore, /courses and
-    // the rest come back in March 2027 and must never be reported to Google
+    // the rest come back when the platform reopens and must never be reported to Google
     // as permanently moved.
     if (_isPageNavigation(request)) {
       const mode = await _platformMode(ctx);

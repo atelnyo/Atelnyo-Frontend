@@ -27,7 +27,7 @@ import { inlineText } from '../../utils/inlineI18n';
 const KEY_LABELS = {
   // Platform access (Store-only launch switch)
   platform_mode:        { en: 'Platform access mode',        ht: 'Mòd aksè platfòm' },
-  reopen_target:        { en: 'Public reopening date',       ht: 'Dat reouvèti piblik' },
+  reopen_target:        { en: 'Public reopening status',    ht: 'Estati reouvèti piblik' },
   store_only_allow_studio: { en: 'Keep Studio open in Store-only mode', ht: 'Kenbe Studio louvri nan mòd Store sèlman' },
   // Payments
   paypal_client_id:     { en: 'PayPal Client ID',            ht: 'PayPal ID Kliyan' },
