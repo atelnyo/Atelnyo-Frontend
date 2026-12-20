@@ -21,12 +21,9 @@ const IMPORT_FIELD_OPTIONS = [
   { key: 'shipping', en: 'Shipping info', ht: 'Enfòmasyon livrezon' },
 ];
 const ALL_IMPORT_FIELDS = IMPORT_FIELD_OPTIONS.map((o) => o.key);
-// Shipping is looked up PER BLUEPRINT on Printify's catalog API, which is the
-// slowest part of an import and the reason a few products could outlive the
-// request. It is also not required to sell: checkout quotes shipping live for
-// the buyer's address. Off by default, opt-in when the seller wants the
-// product page to show handling times.
-const DEFAULT_IMPORT_FIELDS = ALL_IMPORT_FIELDS.filter((key) => key !== 'shipping');
+// Shipping profiles power the cart's country selector. Import them by default
+// so the Store can offer only destinations supported by the selected variants.
+const DEFAULT_IMPORT_FIELDS = ALL_IMPORT_FIELDS;
 
 export default function PrintifyImportPanel({
   isHt, showToast, onImported, onClose, printifyProductId, onRefreshed,

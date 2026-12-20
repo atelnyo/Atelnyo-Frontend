@@ -156,7 +156,7 @@ const PAGE_META = {
   '/status': { title: 'Platform Status', desc: 'Check the current status of Atelnyo services, API availability, and system health.' },
   '/developers': { title: 'Developers', desc: 'Atelnyo developer documentation, API reference, integration guides, and open-source resources.' },
   '/themes': { title: 'Themes', desc: 'Browse available themes on Atelnyo.' },
-  '/store': { title: 'Atelnyo Store', desc: 'Shop print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators on Atelnyo Store.', image: 'https://atelnyo.site/atelnyo-store-og-v2.png', imageWidth: '1200', imageHeight: '630', favicon: '/atelnyo-store-icon-32.png' },
+  '/store': { title: 'Atelnyo Store — Products & Services from Independent Creators', desc: 'Shop physical and digital products, services, and subscriptions from independent creators on Atelnyo Store.', image: 'https://atelnyo.site/atelnyo-store-og-v2.png', imageWidth: '1200', imageHeight: '630', favicon: '/atelnyo-store-icon-32.png' },
   '/courses': { title: 'Courses', desc: 'Browse all courses on Atelnyo — programming, design, business, language, and more.' },
   '/products': { title: 'Products', desc: 'Discover products on Atelnyo.' },
   '/marketplace': { title: 'Marketplace', desc: 'Discover digital products and goods from creators on Atelnyo.' },
@@ -179,7 +179,7 @@ async function _rewriteBotShell(request, env, path, origin) {
   if (!meta || !env.ASSETS) return null;
   const resp = await env.ASSETS.fetch(request);
   if (!resp.ok) return null;
-  const title = `${meta.title} | Atelnyo`;
+  const title = meta.title.includes('Atelnyo Store') ? meta.title : `${meta.title} | Atelnyo`;
   const url = `${origin}${key}`;
   const rw = new HTMLRewriter()
     .on('title', { element(el) { el.setInnerContent(title); } })

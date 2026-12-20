@@ -24,7 +24,7 @@ const BASE_URL = 'https://atelnyo.site';
 
 // ─── Default descriptions per page type ──────────────────────────────
 const DESCRIPTIONS = {
-  home: 'Atelnyo Store — print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators, printed and shipped worldwide.',
+  home: 'Shop physical and digital products, services, and subscriptions from independent creators on Atelnyo Store.',
   explore: 'Discover products from creators on Atelnyo.',
   about: 'About Atelnyo — Learn, Create, Share. An international platform empowering creators, educators, and entrepreneurs.',
   courses: 'Browse all courses on Atelnyo — programming, design, business, language, and more.',
@@ -211,7 +211,7 @@ const SEO_ROUTES = {
   },
   '/store': {
     title: 'Store',
-    description: 'Shop products from creators on the Atelnyo store.',
+    description: 'Shop physical and digital products, services, and subscriptions from independent creators on Atelnyo Store.',
     robots: 'index,follow',
     ogType: 'website',
     indexable: true,

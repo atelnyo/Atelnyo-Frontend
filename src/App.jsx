@@ -2517,18 +2517,18 @@ function App() {
   // OG / social meta is ALWAYS English for consistent sharing across
   // languages. The <title> tag follows the app language for in-tab UX.
   const brandMetaLocalized = {
-    en: { title: 'Atelnyo Store — Print-on-Demand T-Shirts, Hoodies, Mugs & Wall Art' },
-    ht: { title: 'Atelnyo Store — T-Shirt, Hoodies, Tas ak Afich sou Demand' },
-    es: { title: 'Atelnyo Store — Camisetas, Sudaderas, Tazas y Pósters bajo demanda' },
-    fr: { title: 'Atelnyo Store — T-shirts, Sweats, Tasses et Affiches à la demande' },
+    en: { title: 'Atelnyo Store — Products & Services from Independent Creators' },
+    ht: { title: 'Atelnyo Store — Pwodwi ak sèvis nan men kreyatè endepandan' },
+    es: { title: 'Atelnyo Store — Productos y servicios de creadores independientes' },
+    fr: { title: 'Atelnyo Store — Produits et services de créateurs indépendants' },
   };
   const brandMeta = {
     title: brandMetaLocalized[lang]?.title || brandMetaLocalized.en.title,
-    ogTitle: 'Atelnyo Store — Print-on-Demand Goods from Creators',
+    ogTitle: 'Atelnyo Store — Products & Services from Independent Creators',
     ogImage: isStoreRoute ? '/icon-store.png' : '/og-banner-en.svg',
     desc: isStoreRoute
-      ? 'Shop print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators on the Atelnyo store.'
-      : 'Atelnyo Store — print-on-demand apparel, home goods and wall art from creators, printed and shipped worldwide.',
+      ? 'Shop physical and digital products, services, and subscriptions from independent creators on Atelnyo Store.'
+      : 'Atelnyo is a platform for creators, educators, and entrepreneurs. Discover their courses, products, services, and more.',
   };
   const ogImageUrl = brandMeta.ogImage
     ? new URL(brandMeta.ogImage, window.location.origin).href

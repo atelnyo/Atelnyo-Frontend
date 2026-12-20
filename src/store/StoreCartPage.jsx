@@ -9,6 +9,8 @@ import { loadPayPalScript } from '../components/CheckoutModal';
 import { paymentConfigService, checkoutService } from '../services/api';
 import { SHEETS } from '../routes/sheets';
 
+const COUNTRY_DISPLAY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
+
 /**
  * Human-readable reason a checkout request failed.
  *
@@ -143,7 +145,6 @@ export default function StoreCartPage() {
   const [guestName, setGuestName] = useState('');
   // Enabled countries + state/province codes come from the backend policy,
   // so an admin toggling a destination changes this form immediately.
-  const destinations = useShippingDestinations();
   const [shippingAddress, setShippingAddress] = useState({
     first_name: '', last_name: '', email: '', phone: '', country: 'US',
     region: '', address1: '', address2: '', city: '', zip: '',
@@ -191,6 +192,11 @@ export default function StoreCartPage() {
   // A resumed order already captured its shipping address/method.
   // Require shipping details upfront for NEW physical items only.
   const needsShippingForm = requiresShipping && !resumeOrder;
+  const destinationItems = detailsReady
+    ? items.filter((line) => details[line.productId]?.kind === 'physical')
+    : [];
+  const { destinations, profilesComplete, loading: destinationsLoading } = useShippingDestinations(destinationItems);
+  const hasShippingDestinations = destinations.length > 0;
 
   // One label per in-flight step so the Checkout button always says what is
   // happening instead of flickering back to "Checkout" while the payment
@@ -323,15 +329,18 @@ export default function StoreCartPage() {
     setShippingMethod('');
 
     const requiredFields = [
+      ['country', 'Country'],
       ['first_name', 'First name'],
       ['last_name', 'Last name'],
       ['email', 'Email'],
       ['phone', 'Phone number'],
       ['address1', 'Address line 1'],
       ['city', 'City'],
-      ['region', 'State / Province / Region'],
       ['zip', 'Postal / ZIP code'],
     ];
+    if (['US', 'CA', 'AU'].includes(shippingAddress.country)) {
+      requiredFields.push(['region', 'State / Province / Region']);
+    }
     const errors = {};
     requiredFields.forEach(([key, label]) => {
       if (key === 'email') {
@@ -343,6 +352,9 @@ export default function StoreCartPage() {
         errors[key] = true;
       }
     });
+    if (!destinations.some((country) => country.code === shippingAddress.country)) {
+      errors.country = true;
+    }
     setShippingFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setMessage('Please complete all required shipping fields.');
@@ -804,39 +816,66 @@ export default function StoreCartPage() {
               ['region', 'State / Province / Region'], ['zip', 'Postal / ZIP code'],
             ].map(([name, label]) => (
               <label key={name} className="store-shipping-address__field">
-                <span className="store-shipping-address__label">{label}{!label.includes('optional') && <span style={{ color: '#dc2626', marginLeft: '4px' }}>*</span>}</span>
+                <span className="store-shipping-address__label">
+                  {label}
+                  {(!label.includes('optional')
+                    && (name !== 'region' || ['US', 'CA', 'AU'].includes(shippingAddress.country))) && (
+                    <span style={{ color: '#dc2626', marginLeft: '4px' }}>*</span>
+                  )}
+                </span>
                 {name === 'country' ? (
                   <select
                     name="country"
                     autoComplete="country"
-                    value={shippingAddress.country}
+                    value={destinations.some((country) => country.code === shippingAddress.country)
+                      ? shippingAddress.country
+                      : ''}
                     onChange={onShippingAddressChange}
+                    disabled={!hasShippingDestinations || destinationsLoading}
                     required
+                    style={shippingFieldErrors.country ? { borderColor: '#dc2626', boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)' } : {}}
                   >
-                    {/* Server-driven: only countries active in the backend
-                        printify_shipping_policy are listed (US/CA/AU by
-                        default; EU/UK/NO stay disabled because Printify adds
-                        VAT to the invoice for non-EU providers unless the
-                        merchant has a VAT ID). The live Printify quote is the
-                        final check. */}
-                    {destinations.map((country) => (
-                      <option key={country.code} value={country.code}>{country.name} ({country.code})</option>
-                    ))}
+                    <option value="">
+                      {hasShippingDestinations ? 'Select country' : 'No destinations available for this cart'}
+                    </option>
+                    {destinations.map((country) => {
+                      const displayName = country.name === country.code
+                        ? COUNTRY_DISPLAY_NAMES.of(country.code) || country.code
+                        : country.name;
+                      return (
+                        <option key={country.code} value={country.code}>
+                          {displayName} ({country.code})
+                        </option>
+                      );
+                    })}
                   </select>
                 ) : name === 'region' ? (
-                  <select
-                    name="region"
-                    autoComplete="address-level1"
-                    value={shippingAddress.region}
-                    onChange={onShippingAddressChange}
-                    required
-                    style={shippingFieldErrors.region ? { borderColor: '#dc2626', boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)' } : {}}
-                  >
-                    <option value="">Select state / province</option>
-                    {(destinations.find((country) => country.code === shippingAddress.country)?.regions || []).map((region) => (
-                      <option key={region.code} value={region.code}>{region.code} — {region.name}</option>
-                    ))}
-                  </select>
+                  (destinations.find((country) => country.code === shippingAddress.country)?.regions || []).length ? (
+                    <select
+                      name="region"
+                      autoComplete="address-level1"
+                      value={shippingAddress.region}
+                      onChange={onShippingAddressChange}
+                      required={['US', 'CA', 'AU'].includes(shippingAddress.country)}
+                      style={shippingFieldErrors.region ? { borderColor: '#dc2626', boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)' } : {}}
+                    >
+                      <option value="">Select state / province</option>
+                      {(destinations.find((country) => country.code === shippingAddress.country)?.regions || []).map((region) => (
+                        <option key={region.code} value={region.code}>{region.code} — {region.name}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      name="region"
+                      type="text"
+                      autoComplete="address-level1"
+                      value={shippingAddress.region}
+                      onChange={onShippingAddressChange}
+                      required={['US', 'CA', 'AU'].includes(shippingAddress.country)}
+                      placeholder="State / Province / Region (if applicable)"
+                      style={shippingFieldErrors.region ? { borderColor: '#dc2626', boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)' } : {}}
+                    />
+                  )
                 ) : (
                   <input
                     name={name}
@@ -858,7 +897,31 @@ export default function StoreCartPage() {
               </label>
             ))}
           </div>
-          <button type="button" className="store-btn store-shipping-address__submit" onClick={onQuoteShipping} disabled={shippingBusy}>
+          {shippingAddress.country !== 'US' && (
+            <p className="store-shipping-tax-note" role="note">
+              Customs may charge import duties, VAT/GST, or other local taxes separately.
+              These charges are not included in this shipping quote; check your local rules
+              before ordering.
+            </p>
+          )}
+          {destinationsLoading && (
+            <p className="store-shipping-profile-note" role="status">
+              Checking shipping destinations for this cart…
+            </p>
+          )}
+          {!destinationsLoading && !profilesComplete && (
+            <p className="store-shipping-profile-note" role="status">
+              Some Printify shipping profiles are not synced yet. Listed destinations may be limited;
+              the live Printify quote will confirm whether this cart can ship to your address.
+            </p>
+          )}
+          {!destinationsLoading && !hasShippingDestinations && (
+            <p className="store-shipping-profile-note" role="alert">
+              Printify shipping profiles show no destination supported by every item in this cart.
+              Remove an item or contact the seller.
+            </p>
+          )}
+          <button type="button" className="store-btn store-shipping-address__submit" onClick={onQuoteShipping} disabled={shippingBusy || destinationsLoading || !hasShippingDestinations}>
             {shippingBusy ? 'Checking shipping…' : 'Calculate shipping options'}
           </button>
           {shippingQuote?.status === 'ELIGIBLE' && shippingQuote.shipping_methods?.length > 0 && (

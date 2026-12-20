@@ -21,25 +21,27 @@ function AboutStore() {
   return (
     <section className="store-info" aria-labelledby="store-about-title">
       <SEOHead
-        title="About Atelnyo Store — Print-on-Demand Goods from Creators"
-        description="Atelnyo Store is the shop of Atelnyo: independent creators design print-on-demand products, digital goods and services, and Atelnyo handles checkout, tracking and support."
+        title="About Atelnyo Store — Products & Services from Independent Creators"
+        description="Atelnyo Store helps independent creators sell physical and digital products, services, and subscriptions, with Atelnyo providing the storefront, checkout, order tracking, and support."
         url="/store/about"
       />
       <h1 id="store-about-title" className="store-title">About Atelnyo Store</h1>
       <p className="store-info__lead">
         Atelnyo Store is the shop of Atelnyo. Independent creators design the
-        products; Atelnyo runs the storefront, checkout and order tracking; our
-        print partners make and ship physical items on demand. Digital products
-        unlock as soon as your payment is confirmed.
+        products; Atelnyo runs the storefront, checkout and order tracking.
+        For made-to-order items, the seller's production partner prints and
+        ships the product; sellers fulfill other physical orders. Digital
+        products unlock as soon as your payment is confirmed.
       </p>
 
       <div className="store-info__grid">
         <article className="store-info__card">
           <h2>What you can buy</h2>
           <p>
-            Print-on-demand apparel, home goods and wall art, plus digital
-            products and services from creators. Every live product shows its
-            price, options and availability before you add it to the cart.
+            Physical and digital products, services and subscriptions from
+            creators. Some physical products are made to order. Every live
+            listing shows its price, options and availability before you add
+            it to the cart.
           </p>
         </article>
         <article className="store-info__card">
@@ -54,9 +56,9 @@ function AboutStore() {
         <article className="store-info__card">
           <h2>Who makes the items</h2>
           <p>
-            Physical products are printed and shipped by our print partner
-            after you order, so nothing sits in a warehouse. Digital files are
-            delivered through a secure download link after payment.
+            Made-to-order items are printed and shipped by the seller's
+            production partner. Sellers fulfill other physical orders. Digital
+            files are delivered through a secure download link after payment.
           </p>
         </article>
         <article className="store-info__card">
@@ -90,7 +92,7 @@ function AboutStore() {
 const FAQ_ITEMS = [
   {
     q: 'What is Atelnyo Store?',
-    a: 'Atelnyo Store is the online shop of Atelnyo. Creators publish products, shoppers buy them, and Atelnyo handles the cart, checkout, order tracking and support. Physical items are printed and shipped on demand; digital items are delivered after payment.',
+    a: "Atelnyo Store is the online shop of Atelnyo. Independent creators sell physical and digital products, services, and subscriptions. Atelnyo provides the storefront, cart, checkout, order tracking, and support. Made-to-order items are printed and shipped by each seller's production partner; sellers fulfill other physical orders.",
   },
   {
     q: 'How do I pay?',
@@ -157,7 +159,7 @@ function ShippingStore() {
     <section className="store-info" aria-labelledby="store-shipping-title">
       <SEOHead
         title="Shipping & Returns — Atelnyo Store"
-        description="How Atelnyo Store ships print-on-demand products, delivers digital items, handles cancellations and helps with order problems."
+        description="How Atelnyo Store handles shipping for physical products, digital delivery, cancellations and order problems."
         url="/store/shipping-returns"
       />
       <h1 id="store-shipping-title" className="store-title">Shipping &amp; returns</h1>

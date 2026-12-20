@@ -111,7 +111,8 @@ describe('StoreCartPage checkout preparation', () => {
         code: 'AU', name: 'Australia',
         regions: [{ code: 'NSW', name: 'New South Wales' }],
       },
-    ] } });
+      { code: 'MX', name: 'Mexico', regions: [{ code: 'AGU', name: 'Aguascalientes' }] },
+    ], profiles_complete: true } });
     getProduct.mockResolvedValue({ data: { title: 'Poster', price: '20.00', currency: 'USD' } });
     checkoutOrder.mockResolvedValue({
       data: { paypal_order_id: 'PP-1', transaction_id: 9, amount: '20.00' },
@@ -221,6 +222,7 @@ describe('StoreCartPage checkout preparation', () => {
     loadPayPalScript.mockResolvedValue({
       Buttons: (callbacks) => { paypalCallbacks = callbacks; return { render: renderButtons }; },
     });
+
     checkoutOrder.mockResolvedValue({ data: { paypal_order_id: 'PP-1', transaction_id: 9 } });
     capturePaypal.mockRejectedValueOnce({ response: { data: {
       code: 'shipping_confirmation_required',
@@ -247,7 +249,9 @@ describe('StoreCartPage checkout preparation', () => {
     fireEvent.change(screen.getByLabelText(/^City/), { target: { value: 'Oakland' } });
     fireEvent.change(screen.getByLabelText(/^State \/ Province \/ Region/), { target: { value: 'CA' } });
     fireEvent.change(screen.getByLabelText(/^Postal \/ ZIP code/), { target: { value: '94612' } });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Calculate shipping options' })).toBeTruthy());
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Calculate shipping options' }).disabled).toBe(false);
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Calculate shipping options' }));
     await waitFor(() => expect(screen.getByRole('radio', { name: /Standard/ })).toBeTruthy());
     // Each method shows the delivery window beside its price (and the
@@ -272,6 +276,26 @@ describe('StoreCartPage checkout preparation', () => {
     expect(checkoutOrder).toHaveBeenCalledTimes(1);
     expect(createOrder).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByText('Your cart is empty')).toBeTruthy());
+  });
+
+  it('shows profile-supported countries with an international tax and customs caution', async () => {
+    getProduct.mockResolvedValue({ data: {
+      title: 'Print', price: '20.00', kind: 'physical', printify_product_id: 'p1',
+    } });
+    renderCart();
+    await waitFor(() => expect(screen.getByText('Print')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to shipping address' }));
+
+    const country = screen.getByLabelText(/^Country/);
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Mexico (MX)' })).toBeTruthy();
+      expect(country.disabled).toBe(false);
+    });
+    fireEvent.change(country, { target: { value: 'MX' } });
+
+    expect(screen.getByText(/Customs may charge import duties, VAT\/GST/)).toBeTruthy();
+    expect(screen.getByLabelText(/^State \/ Province \/ Region/).tagName).toBe('SELECT');
+    expect(screen.getByRole('option', { name: 'AGU — Aguascalientes' })).toBeTruthy();
   });
 
   it('lets a guest pay an unpaid order from the link in their email', async () => {

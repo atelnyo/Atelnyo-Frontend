@@ -48,10 +48,10 @@ describe('PrintifyImportPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
 
     expect(await screen.findByText(/Import complete:/)).toBeTruthy();
-    // Shipping is opt-in (slowest Printify lookup); everything else lands.
+    // Shipping profiles are included by default for destination eligibility.
     expect(marketplaceService.printifyImport).toHaveBeenCalledWith(
       ['pf_1'],
-      ['description', 'images', 'variants', 'stock', 'tags'],
+      ['description', 'images', 'variants', 'stock', 'tags', 'shipping'],
     );
     expect(onImported).toHaveBeenCalledWith([{ id: 900, title: 'Logo Tee', created: true }]);
     expect(await screen.findByText('Imported')).toBeTruthy();
@@ -96,7 +96,7 @@ describe('PrintifyImportPanel', () => {
     expect(screen.getByText(/configure PRINTIFY_WEBHOOK_SECRET/i)).toBeTruthy();
   });
 
-  it('sends the slow shipping lookup only when the seller asks for it', async () => {
+  it('imports shipping profiles by default for destination eligibility', async () => {
     marketplaceService.printifyConnection.mockResolvedValue({
       data: { connected: true, shop_id: '42', shop_title: 'My Shop' },
     });
@@ -120,7 +120,6 @@ describe('PrintifyImportPanel', () => {
     expect(await screen.findByText('My Shop')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Load products' }));
     fireEvent.click(await screen.findByLabelText('Logo Tee'));
-    fireEvent.click(screen.getByLabelText('Shipping info'));
     fireEvent.click(screen.getByRole('button', { name: 'Import selected (1)' }));
 
     await waitFor(() => expect(marketplaceService.printifyImport).toHaveBeenCalledWith(

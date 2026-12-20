@@ -1,9 +1,7 @@
 /**
- * Store destinations are US, CA and AU only (see the backend
- * ``printify_shipping_policy`` for why EU/UK/NO stay disabled). Printify
- * expects ``address_to.region`` as the state/province CODE ("CA", "QC",
- * "NSW"), not the full name, so both address forms offer these lists
- * instead of free text.
+ * Subdivision selectors for US, Canada and Australia. Other destinations are
+ * derived from cart variant shipping profiles and use a free-text region
+ * field; the live Printify quote validates the complete address.
  */
 export const REGIONS_BY_COUNTRY = {
   US: [

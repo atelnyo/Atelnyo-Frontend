@@ -145,7 +145,7 @@ describe('worker bot shell meta for static pages', () => {
     ['/status', 'Platform Status | Atelnyo', 'Check the current status of Atelnyo services, API availability, and system health.'],
     ['/developers', 'Developers | Atelnyo', 'Atelnyo developer documentation, API reference, integration guides, and open-source resources.'],
     ['/themes', 'Themes | Atelnyo', 'Browse available themes on Atelnyo.'],
-    ['/store', 'Atelnyo Store | Atelnyo', 'Shop print-on-demand T-shirts, hoodies, mugs, posters and wall art from creators on Atelnyo Store.'],
+    ['/store', 'Atelnyo Store — Products & Services from Independent Creators', 'Shop physical and digital products, services, and subscriptions from independent creators on Atelnyo Store.'],
     ['/affiliate/discover', 'Discover Affiliate Offers | Atelnyo', 'Find affiliate offers from creators on Atelnyo.'],
   ])('serves route-specific title and description to bots on %s', async (path, title, desc) => {
     const resp = await worker.fetch(req(path, BOT_UA), env, {});
