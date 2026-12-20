@@ -10924,7 +10924,8 @@ body.dark-mode .explore-card-talent .explore-card-image-wrap {
 
 /* ═══ Explore — event card (vertical list item) ═══ */
 .explore-card-event {
-  width: 100% !important;
+  width: 100%;
+  max-height: none;
   border-radius: 14px;
   overflow: hidden;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;

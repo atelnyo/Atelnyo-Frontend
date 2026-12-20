@@ -61,6 +61,27 @@ describe('StoreSellerPage', () => {
     expect(link.getAttribute('href')).toBe('/store/products/linen-tee');
   });
 
+  it('clamps a long seller bio and lets shoppers expand it', async () => {
+    const bio = 'A thoughtful creator bio. '.repeat(20).trim();
+    getSellerProfile.mockResolvedValue({
+      data: { username: 'marie', display_name: 'Marie Atelier', bio },
+    });
+    listSellerProducts.mockResolvedValue({ data: [] });
+
+    renderAt('/store/sellers/marie');
+
+    await screen.findByRole('heading', { name: 'Marie Atelier' });
+    const bioElement = document.querySelector('.store-seller__bio');
+    expect(bioElement.textContent).toBe(bio);
+    expect(bioElement.className).toContain('store-seller__bio--clamped');
+    const moreButton = screen.getByRole('button', { name: 'Read more' });
+    expect(moreButton.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(moreButton);
+    expect(bioElement.className).not.toContain('store-seller__bio--clamped');
+    expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('falls back to the username when the seller has no public profile', async () => {
     getSellerProfile.mockRejectedValue(new Error('404'));
     listSellerProducts.mockResolvedValue({ data: [product] });

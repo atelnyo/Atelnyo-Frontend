@@ -24,6 +24,7 @@ export default function StoreSellerPage() {
     status: 'loading', items: [], count: null, hasNext: false,
   });
   const [retryTick, setRetryTick] = useState(0);
+  const [expandedBioFor, setExpandedBioFor] = useState(null);
 
   // Shop identity is best-effort: a 404 (no public profile yet) must never
   // stop the products from rendering.
@@ -81,6 +82,8 @@ export default function StoreSellerPage() {
   const displayName = profile?.display_name || profile?.artist_name || `@${username}`;
   const avatar = profile?.avatar_url || '';
   const bio = (profile?.bio || '').trim();
+  const canExpandBio = bio.length > 240;
+  const bioExpanded = expandedBioFor === username;
   const initial = (displayName || username || '?').replace(/^@/, '').charAt(0).toUpperCase();
   const count = products.count;
 
@@ -127,7 +130,27 @@ export default function StoreSellerPage() {
         <div className="store-seller__identity">
           <h1 className="store-seller__name">{displayName}</h1>
           <p className="store-seller__handle">@{username}</p>
-          {bio && <p className="store-seller__bio">{bio}</p>}
+          {bio && (
+            <>
+              <p
+                id="store-seller-bio"
+                className={`store-seller__bio${canExpandBio && !bioExpanded ? ' store-seller__bio--clamped' : ''}`}
+              >
+                {bio}
+              </p>
+              {canExpandBio && (
+                <button
+                  type="button"
+                  className="store-seller__bio-more"
+                  aria-controls="store-seller-bio"
+                  aria-expanded={bioExpanded}
+                  onClick={() => setExpandedBioFor(bioExpanded ? null : username)}
+                >
+                  {bioExpanded ? 'Show less' : 'Read more'}
+                </button>
+              )}
+            </>
+          )}
           {count != null && (
             <p className="store-seller__meta">
               {count} {count === 1 ? 'product' : 'products'}

@@ -593,7 +593,9 @@
 .store-seller__identity { min-width: 0; }
 .store-seller__name { margin: 0; font-size: 1.5rem; line-height: 1.2; color: var(--store-navy); overflow-wrap: anywhere; }
 .store-seller__handle { margin: 2px 0 0; font-size: 0.9rem; color: var(--store-muted); }
-.store-seller__bio { margin: 10px 0 0; max-width: 65ch; color: #334155; white-space: pre-wrap; }
+.store-seller__bio { margin: 10px 0 0; max-width: 65ch; color: #334155; white-space: pre-wrap; overflow-wrap: anywhere; }
+.store-seller__bio--clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.store-seller__bio-more { margin: 6px 0 0; padding: 0; border: 0; background: none; color: var(--store-navy); font: inherit; font-size: 0.85rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .store-seller__meta { margin: 8px 0 0; font-size: 0.85rem; color: var(--store-muted); }
 
 .store-stars { color: #cfd4dd; letter-spacing: 1px; }
