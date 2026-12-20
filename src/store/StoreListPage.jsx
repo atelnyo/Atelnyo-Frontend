@@ -9,7 +9,7 @@ import { clearRecentlyViewed, loadRecentlyViewed } from './recentlyViewed';
 import { prefetchProductRoute } from './prefetchProductRoute';
 import {
   readCatalog, rememberCatalog, subscribeCatalogChanged,
-  readCategories, rememberCategories, readNewArrivals, rememberNewArrivals,
+  readCategories, rememberCategories, readTrending, rememberTrending,
 } from './catalogCache';
 
 // How often an open Store page asks whether the catalog changed. The request
@@ -18,9 +18,12 @@ import {
 // triggers the real catalogue read.
 const LIVE_REFRESH_MS = 45 * 1000;
 
-// How many products the "New arrivals" rail carries. Enough to read as a
-// shelf, few enough that the rail never turns into a second grid.
-const NEW_ARRIVALS_LIMIT = 8;
+// How many products the "Trending now" shelf carries. Six keeps the shelf
+// to one scroll on a phone and stops it from turning into a second grid.
+const TRENDING_LIMIT = 6;
+// On the home page the shelf sits between the first four products and the
+// rest of the grid, so it is neither at the top nor at the bottom.
+const SHELF_AFTER = 4;
 
 // The feed behind the rail, exposed on the home page so a reader can follow
 // new products without revisiting. API_URL already ends at the API root.
@@ -202,30 +205,33 @@ export default function StoreListPage() {
     };
   }, []);
 
-  // "New arrivals" answers "what is new", which only the unfiltered home
-  // page asks. A category, a search, a type/sort choice or page 2 already
-  // answers a different question, so the rail stays off those views. It
-  // follows the same live refresh as the grid: a product published while
-  // the shopper is looking at the Store appears in the rail too.
+  // "Trending now" answers what shoppers want right now, which only the
+  // unfiltered home page asks. A category, a search, a type/sort choice or
+  // page 2 already answers a different question, so the shelf stays off
+  // those views. It follows the same live refresh as the grid: a product
+  // published while the shopper is looking at the Store appears too.
   const onHome = !categorySlug && !q && !kind && !ordering && page === 1;
-  const [newArrivals, setNewArrivals] = useState(() => readNewArrivals() || []);
+  const [trending, setTrending] = useState(() => readTrending() || []);
   useEffect(() => {
     if (!onHome) {
       return undefined;
     }
     let cancelled = false;
-    storeService.listNewArrivals(NEW_ARRIVALS_LIMIT)
+    // The ranked feed is the source. If the backend has not shipped the
+    // endpoint yet, fall back to newest products so the shelf still works.
+    storeService.listTrending(TRENDING_LIMIT)
+      .catch(() => storeService.listNewArrivals(TRENDING_LIMIT))
       .then(({ data }) => {
         const items = (Array.isArray(data) ? data : data?.results || [])
-          .slice(0, NEW_ARRIVALS_LIMIT);
-        rememberNewArrivals(items);
+          .slice(0, TRENDING_LIMIT);
+        rememberTrending(items);
         if (!cancelled) {
-          setNewArrivals(items);
+          setTrending(items);
         }
       })
       .catch(() => {
-        // The rail is a bonus on top of the grid: a failed fetch keeps the
-        // last snapshot (or an empty rail) instead of turning the home page
+        // The shelf is a bonus on top of the grid: a failed fetch keeps the
+        // last snapshot (or an empty shelf) instead of turning the home page
         // into an error state.
       });
     return () => {
@@ -346,6 +352,24 @@ export default function StoreListPage() {
     : categoryHeading || 'Atelnyo Store - Print-on-Demand Goods from Creators';
 
   const current = products.key === requestKey ? products : { status: 'loading', items: [], count: null, hasNext: false };
+
+  const trendingShelf = onHome && trending.length > 0 ? (
+    <section className="store-new" aria-labelledby="store-trending-title">
+      <div className="store-new__head">
+        <h2 id="store-trending-title">Trending now</h2>
+        <a className="store-new__feed" href={FEED_URL} type="application/rss+xml">
+          RSS feed
+        </a>
+      </div>
+      <ul className="store-new__rail">
+        {trending.slice(0, TRENDING_LIMIT).map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </ul>
+    </section>
+  ) : null;
+  const splitGrid = Boolean(trendingShelf) && current.status === 'ready'
+    && current.items.length > SHELF_AFTER;
 
   const seoTitle = categorySlug && catStatus === 'found'
     ? `${categoryName.replace(/\b\w/g, l => l.toUpperCase())} | Atelnyo Store`
@@ -490,7 +514,23 @@ export default function StoreListPage() {
         </div>
       )}
 
-      {current.status === 'ready' && (
+      {current.status === 'ready' && splitGrid && (
+        <>
+          <ul className="store-grid">
+            {current.items.slice(0, SHELF_AFTER).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </ul>
+          {trendingShelf}
+          <ul className="store-grid">
+            {current.items.slice(SHELF_AFTER).map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </ul>
+        </>
+      )}
+
+      {current.status === 'ready' && !splitGrid && (
         <ul className="store-grid">
           {current.items.map((p) => (
             <ProductCard key={p.id} product={p} />
@@ -530,21 +570,7 @@ export default function StoreListPage() {
         </section>
       )}
 
-      {onHome && newArrivals.length > 0 && (
-        <section className="store-new" aria-labelledby="store-new-title">
-          <div className="store-new__head">
-            <h2 id="store-new-title">New arrivals</h2>
-            <a className="store-new__feed" href={FEED_URL} type="application/rss+xml">
-              RSS feed
-            </a>
-          </div>
-          <ul className="store-new__rail">
-            {newArrivals.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </ul>
-        </section>
-      )}
+      {!splitGrid && trendingShelf}
 
       {onHome && <StoreTrustStrip />}
     </section>

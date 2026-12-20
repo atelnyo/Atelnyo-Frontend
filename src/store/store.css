@@ -321,9 +321,11 @@
   .store-recent__rail { grid-auto-columns: 78%; }
 }
 
-/* "New arrivals" — the same shelf shape as "Recently viewed", so the two
-   rails read as one family instead of two different widgets. */
+/* "Trending now" — the same shelf shape as "Recently viewed", so the two
+   rails read as one family instead of two different widgets. On the home
+   page it sits between two product grids, so it needs space below too. */
 .store-new { margin: 24px 0 0; }
+.store-new + .store-grid { margin-top: 24px; }
 .store-new__head {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 12px; margin-bottom: 12px;

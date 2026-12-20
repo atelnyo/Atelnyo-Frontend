@@ -9,6 +9,7 @@ import { HelmetProvider } from 'react-helmet-async';
 
 const listCategories = vi.fn();
 const listProducts = vi.fn();
+const listTrending = vi.fn();
 const listNewArrivals = vi.fn();
 const catalogVersion = vi.fn();
 
@@ -16,6 +17,7 @@ vi.mock('./storeService', () => ({
   storeService: {
     listCategories: (...args) => listCategories(...args),
     listProducts: (...args) => listProducts(...args),
+    listTrending: (...args) => listTrending(...args),
     listNewArrivals: (...args) => listNewArrivals(...args),
     catalogVersion: (...args) => catalogVersion(...args),
   },
@@ -41,10 +43,12 @@ describe('StoreListPage', () => {
   beforeEach(() => {
     listCategories.mockReset();
     listProducts.mockReset();
+    listTrending.mockReset();
     listNewArrivals.mockReset();
     catalogVersion.mockReset();
-    // Most tests are about the grid; the rail defaults to empty so it never
+    // Most tests are about the grid; the shelf defaults to empty so it never
     // bleeds into their assertions.
+    listTrending.mockResolvedValue({ data: [] });
     listNewArrivals.mockResolvedValue({ data: [] });
     catalogVersion.mockResolvedValue({ data: { version: '1:seed' } });
     clearRecentlyViewed();
@@ -297,40 +301,80 @@ describe('StoreListPage', () => {
     expect(await screen.findByText('Fresh Tee')).toBeTruthy();
   });
 
-  it('shows the newest products in a New arrivals rail on the home page', async () => {
+  it('shows a ranked Trending now shelf capped at six products', async () => {
     listCategories.mockResolvedValue({ data: [] });
     listProducts.mockResolvedValue({
       data: [{ id: 1, slug: 'poster', title: 'Poster', price: '10.00' }],
     });
+    const ranked = Array.from({ length: 8 }, (_, i) => ({
+      id: 20 + i, slug: `trend-${i}`, title: `Trend ${i}`, price: '19.00',
+    }));
+    listTrending.mockResolvedValue({ data: ranked });
+
+    renderAt('/store');
+
+    const heading = await screen.findByRole('heading', { name: 'Trending now' });
+    expect(listTrending).toHaveBeenCalledWith(6);
+    const shelf = heading.closest('section');
+    expect(shelf.querySelectorAll('.store-card')).toHaveLength(6);
+    expect(shelf.querySelector('a[href="/store/products/trend-0"]')).toBeTruthy();
+    expect(shelf.querySelector('a[href="/store/products/trend-6"]')).toBeNull();
+    // The feed behind the shelf is one click away from the shelf itself.
+    const feed = shelf.querySelector('a[href$="/store/feed.xml"]');
+    expect(feed).toBeTruthy();
+    expect(feed.getAttribute('type')).toBe('application/rss+xml');
+  });
+
+  it('places the Trending now shelf between products, not at the top or bottom', async () => {
+    listCategories.mockResolvedValue({ data: [] });
+    listProducts.mockResolvedValue({
+      data: Array.from({ length: 6 }, (_, i) => ({
+        id: i + 1, slug: `p-${i}`, title: `Product ${i}`, price: '10.00',
+      })),
+    });
+    listTrending.mockResolvedValue({
+      data: [{ id: 30, slug: 'trend-kit', title: 'Trend Kit', price: '19.00' }],
+    });
+
+    const { container } = renderAt('/store');
+
+    const heading = await screen.findByRole('heading', { name: 'Trending now' });
+    const grids = container.querySelectorAll('.store-grid');
+    // First four products above the shelf, the remaining two below it.
+    expect(grids).toHaveLength(2);
+    expect(grids[0].querySelectorAll('.store-card')).toHaveLength(4);
+    expect(grids[1].querySelectorAll('.store-card')).toHaveLength(2);
+    expect(heading.closest('section')).toBe(grids[0].nextElementSibling);
+  });
+
+  it('falls back to newest products when the trending endpoint is missing', async () => {
+    listCategories.mockResolvedValue({ data: [] });
+    listProducts.mockResolvedValue({ data: [] });
+    listTrending.mockRejectedValue(new Error('not found'));
     listNewArrivals.mockResolvedValue({
       data: [{ id: 2, slug: 'fresh-tee', title: 'Fresh Tee', price: '19.00' }],
     });
 
     renderAt('/store');
 
-    const heading = await screen.findByRole('heading', { name: 'New arrivals' });
-    expect(listNewArrivals).toHaveBeenCalledWith(8);
-    const rail = heading.closest('section');
-    expect(rail.querySelector('a[href="/store/products/fresh-tee"]')).toBeTruthy();
-    // The feed behind the rail is one click away from the shelf itself.
-    const feed = rail.querySelector('a[href$="/store/feed.xml"]');
-    expect(feed).toBeTruthy();
-    expect(feed.getAttribute('type')).toBe('application/rss+xml');
+    const heading = await screen.findByRole('heading', { name: 'Trending now' });
+    expect(listNewArrivals).toHaveBeenCalledWith(6);
+    expect(heading.closest('section').querySelector('a[href="/store/products/fresh-tee"]')).toBeTruthy();
   });
 
-  it('keeps the New arrivals rail off filtered and paginated listings', async () => {
+  it('keeps the Trending now shelf off filtered and paginated listings', async () => {
     listCategories.mockResolvedValue({ data: [{ id: 7, slug: 'design', name: 'Design' }] });
     listProducts.mockResolvedValue({ data: [] });
-    listNewArrivals.mockResolvedValue({
+    listTrending.mockResolvedValue({
       data: [{ id: 2, slug: 'fresh-tee', title: 'Fresh Tee', price: '19.00' }],
     });
 
     renderAt('/store?q=tee');
 
     expect(await screen.findByText('No products found.')).toBeTruthy();
-    // A search answers a different question than "what is new".
-    expect(screen.queryByText('New arrivals')).toBeNull();
-    expect(listNewArrivals).not.toHaveBeenCalled();
+    // A search answers a different question than "what is trending".
+    expect(screen.queryByText('Trending now')).toBeNull();
+    expect(listTrending).not.toHaveBeenCalled();
   });
 
   it('requests the page from the URL and disables Next on the last page', async () => {

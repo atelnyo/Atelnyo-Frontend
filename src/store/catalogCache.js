@@ -47,13 +47,13 @@ export function rememberCatalog(key, data) {
 }
 
 // ── Small side caches for the home page ───────────────────────────────
-// Categories and the "New arrivals" rail are public, short-lived data that
+// Categories and the "Trending now" shelf are public, short-lived data that
 // the listing remounts on every visit (listing → product → back), so a
 // shopper used to wait for both requests again. Snapshotting them makes the
 // return paint instant; the normal request still runs to refresh them.
 const SIDE_TTL_MS = 5 * 60 * 1000;
 let categoriesEntry = null;
-let newArrivalsEntry = null;
+let trendingEntry = null;
 
 function readSide(entry) {
   if (!entry) return null;
@@ -72,13 +72,13 @@ export function rememberCategories(data) {
   return data;
 }
 
-export function readNewArrivals() {
-  return readSide(newArrivalsEntry);
+export function readTrending() {
+  return readSide(trendingEntry);
 }
 
-export function rememberNewArrivals(data) {
+export function rememberTrending(data) {
   if (Array.isArray(data)) {
-    newArrivalsEntry = { data, at: Date.now() };
+    trendingEntry = { data, at: Date.now() };
   }
   return data;
 }
@@ -87,7 +87,7 @@ export function rememberNewArrivals(data) {
 export function clearCatalog() {
   cache.clear();
   categoriesEntry = null;
-  newArrivalsEntry = null;
+  trendingEntry = null;
 }
 
 // ── "A product was just published" ─────────────────────────────────────
