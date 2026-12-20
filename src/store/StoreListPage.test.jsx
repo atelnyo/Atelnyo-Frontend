@@ -59,7 +59,9 @@ describe('StoreListPage', () => {
 
   it('shows recently viewed products on the store home and clears them', async () => {
     listCategories.mockResolvedValue({ data: [] });
-    listProducts.mockResolvedValue({ data: [] });
+    listProducts.mockResolvedValue({
+      data: [{ id: 10, slug: 'store-product', title: 'Store Product', price: '8.00' }],
+    });
     recordRecentlyViewed({
       id: 9, slug: 'recent-kit', title: 'Recent Kit', price: '5.00', currency: 'USD',
     });
@@ -69,6 +71,11 @@ describe('StoreListPage', () => {
     expect(await screen.findByText('Recently viewed')).toBeTruthy();
     const link = screen.getByRole('link', { name: 'View Recent Kit' });
     expect(link.getAttribute('href')).toBe('/store/products/recent-kit');
+    const productLink = await screen.findByRole('link', { name: 'View Store Product' });
+    expect(
+      screen.getByRole('heading', { name: 'Recently viewed' })
+        .compareDocumentPosition(productLink) & 4,
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByText('Recently viewed')).toBeNull();
