@@ -194,6 +194,20 @@ describe('StoreOrderDetailPage', () => {
     ));
   });
 
+  it('offers countries and uses free-text regions for Haiti', async () => {
+    getOrder.mockResolvedValue({ data: { ...order, can_edit_shipping: true } });
+    useAuthStore.setState({ user: { id: 1, username: 'amy' } });
+    renderAt();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit address' }));
+    const country = screen.getByLabelText('Country (2-letter code)');
+    expect(country.tagName).toBe('SELECT');
+    expect(screen.getByRole('option', { name: 'Haiti (HT)' })).toBeTruthy();
+    fireEvent.change(country, { target: { value: 'HT' } });
+    const region = screen.getByLabelText('State / Province / Region');
+    expect(region.tagName).toBe('INPUT');
+  });
+
   it('lets the buyer release an unpaid order and its reserved stock', async () => {
     getOrder.mockResolvedValue({ data: { ...order, status: 'pending', tracking: null } });
     cancelOrder.mockResolvedValue({

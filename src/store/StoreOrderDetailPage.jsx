@@ -8,6 +8,7 @@ import { useShippingDestinations } from './useShippingDestinations';
 import { fulfillmentLabel, storeOrderStatus } from '../components/business/storeOrderStatus';
 import { formatDate, money } from './storeFormat';
 
+const COUNTRY_DISPLAY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
 const STEP_LABELS = ['Order placed', 'Paid', 'Preparing', 'Shipped', 'Completed'];
 const CLOSED_STATUSES = new Set(['cancelled', 'refunded']);
 // Printify stages that mean "the seller is working on it, not shipped yet".
@@ -223,10 +224,12 @@ export default function StoreOrderDetailPage() {
       }
       const next = { ...form, [key]: key === 'country' ? value.toUpperCase() : value };
       if (key === 'country') {
-        // US and CA use different code sets; drop a province that no longer
-        // matches the chosen country.
+        // Drop a province that no longer matches the chosen country.
         const options = destinations.find((country) => country.code === next.country);
-        if (options && !options.regions.some((region) => region.code === next.region)) {
+        if (!options?.regions?.some((region) => (
+          region.code === next.region
+          || region.name === next.region
+        ))) {
           next.region = '';
         }
       }
@@ -559,11 +562,32 @@ export default function StoreOrderDetailPage() {
                     const countryEntry = key === 'region'
                       ? destinations.find((country) => country.code === String(addressForm.country || '').toUpperCase())
                       : null;
-                    const regionOptions = countryEntry?.regions || null;
+                    const regionOptions = (countryEntry?.regions || []).length
+                      ? countryEntry.regions
+                      : null;
                     return (
                       <label key={key} style={{ display: 'block', marginBottom: '0.5rem' }}>
                         <span className="store-order__hint">{label}</span>
-                        {regionOptions ? (
+                        {key === 'country' ? (
+                          <select
+                            value={addressForm.country}
+                            onChange={(event) => setAddressField(key, event.target.value)}
+                            aria-label={label}
+                            style={ADDRESS_FIELD_STYLE}
+                          >
+                            <option value="">Select country</option>
+                            {destinations.map((country) => {
+                              const displayName = country.name === country.code
+                                ? COUNTRY_DISPLAY_NAMES.of(country.code) || country.code
+                                : country.name;
+                              return (
+                                <option key={country.code} value={country.code}>
+                                  {displayName} ({country.code})
+                                </option>
+                              );
+                            })}
+                          </select>
+                        ) : regionOptions ? (
                           <select
                             value={addressForm.region}
                             onChange={(event) => setAddressField(key, event.target.value)}
