@@ -782,7 +782,7 @@ export default function AdminPlatformConfig({ lang = 'en', showToast }) {
                 } catch { /* The editable JSON error is preserved for correction. */ }
                 return (
                   <div className="ad-cfg-printify-policy" aria-label={t('Shipping country policy', 'Règle peyi livrezon')}>
-                    <p>{t('Countries absent from this list stay disabled. An enabled country still needs a current product and address quote at checkout.', 'Peyi ki pa nan lis la rete fèmen. Yon peyi aktif toujou bezwen quote pwodwi ak adrès aktyèl nan checkout.')}</p>
+                    <p>{t('Only explicitly active countries and variant shipping profiles are offered. Any enabled country still needs a live product and address quote at checkout.', 'Sèl peyi ki aktive klè ak peyi ki nan shipping profile varyant yo vin disponib. Chak peyi aktive toujou bezwen quote aktyèl pwodwi ak adrès nan checkout.')}</p>
                     {Object.keys(policy).sort().map((country) => {
                       const entry = policy[country] || {};
                       const lastQuote = entry.last_quote_at || entry.verified_at;

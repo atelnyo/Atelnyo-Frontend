@@ -730,6 +730,41 @@
 .store-cart__remove { background: #fff; color: var(--store-navy); border: 1px solid var(--store-border); border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 0.9rem; cursor: pointer; }
 .store-cart__checkout { display: block; width: 100%; min-height: 52px; font-size: 1rem; margin-top: 8px; background: #0f2040; }
 .store-cart__checkout:disabled { cursor: progress; opacity: 0.9; }
+.store-checkout-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.store-checkout-progress li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  color: var(--store-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.store-checkout-progress li span {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border: 1px solid var(--store-border);
+  border-radius: 50%;
+  background: #fff;
+}
+.store-checkout-progress li.is-current {
+  color: var(--store-navy);
+}
+.store-checkout-progress li.is-current span {
+  border-color: var(--store-navy);
+  background: var(--store-navy);
+  color: #fff;
+}
 .store-cart__dots { display: inline-flex; gap: 3px; margin-left: 4px; }
 .store-cart__dots i {
   width: 5px; height: 5px; border-radius: 50%; background: currentColor; display: inline-block;
@@ -748,6 +783,22 @@
 .store-cart__title { font-weight: 600; overflow-wrap: anywhere; }
 .store-cart__price { font-weight: 700; white-space: nowrap; }
 @media (max-width: 520px) { .store-cart__line { grid-template-columns: 56px minmax(0, 1fr); padding: 14px; } }
+@media (max-width: 520px) {
+  .store-checkout-progress {
+    gap: 4px;
+  }
+  .store-checkout-progress li {
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+  }
+  .store-checkout-progress li span {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+}
 
 /* ── PayPal slot + its loading placeholder ───────────────────────────────
    The PayPal SDK renders the buttons INTO .store-paypal, and getting there

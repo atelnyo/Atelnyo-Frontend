@@ -97,7 +97,7 @@ export default function StoreOrderDetailPage() {
   const [params] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   // Region choices mirror the enabled backend destinations.
-  const destinations = useShippingDestinations();
+  const { destinations } = useShippingDestinations();
   // Guest access: the token from checkout (query string, then this tab's
   // session) is the only proof a guest can present. Keeping it means the
   // order page survives a reload — and lets the receipt link straight here.
@@ -191,6 +191,14 @@ export default function StoreOrderDetailPage() {
 
   const startAddressEdit = () => {
     const saved = order?.shipping_address || {};
+    const savedCountry = String(saved.country || '').toUpperCase();
+    const countryEntry = destinations.find((country) => country.code === savedCountry);
+    const regionOptions = countryEntry?.regions || [];
+    const savedRegion = String(saved.region || '').trim();
+    const regionMatch = regionOptions.find((region) => (
+      region.code.toLowerCase() === savedRegion.toLowerCase()
+      || region.name.toLowerCase() === savedRegion.toLowerCase()
+    ));
     setAddressForm({
       first_name: saved.first_name || '',
       last_name: saved.last_name || '',
@@ -199,8 +207,8 @@ export default function StoreOrderDetailPage() {
       address1: saved.address1 || '',
       address2: saved.address2 || '',
       city: saved.city || '',
-      // A legacy full name ("California") becomes the code Printify expects.
-      region: regionCodeFor(saved.country, saved.region),
+      // A legacy full name ("California") becomes the ISO code Printify expects.
+      region: regionMatch?.code || regionCodeFor(savedCountry, savedRegion),
       zip: saved.zip || '',
       country: saved.country || '',
     });

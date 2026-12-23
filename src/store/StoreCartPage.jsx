@@ -8,6 +8,7 @@ import SEOHead from '../components/shared/SEOHead';
 import { loadPayPalScript } from '../components/CheckoutModal';
 import { paymentConfigService, checkoutService } from '../services/api';
 import { SHEETS } from '../routes/sheets';
+import { getShippingTaxNotice } from './shippingTaxNotice';
 
 const COUNTRY_DISPLAY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
 
@@ -338,7 +339,10 @@ export default function StoreCartPage() {
       ['city', 'City'],
       ['zip', 'Postal / ZIP code'],
     ];
-    if (['US', 'CA', 'AU'].includes(shippingAddress.country)) {
+    const countryEntryForValidation = destinations.find(
+      (country) => country.code === shippingAddress.country,
+    );
+    if ((countryEntryForValidation?.regions || []).length > 0) {
       requiredFields.push(['region', 'State / Province / Region']);
     }
     const errors = {};
@@ -663,6 +667,14 @@ export default function StoreCartPage() {
       `}</style>
       <SEOHead title={resumeOrder ? 'Resume payment' : 'Cart'} url="/store/cart" noindex />
       <h1 className="store-title">{resumeOrder ? `Resume payment · Order #${resumeOrder.id}` : 'Cart'}</h1>
+      {!resumeOrder && (
+        <ol className="store-checkout-progress" aria-label="Checkout progress">
+          <li className="is-current" aria-current="step"><span>1</span> Cart</li>
+          <li className={showShippingForm ? 'is-current' : ''}><span>2</span> Address</li>
+          <li className={shippingQuote?.status === 'ELIGIBLE' && shippingMethod ? 'is-current' : ''}><span>3</span> Shipping</li>
+          <li className={paypalOrderId ? 'is-current' : ''}><span>4</span> Payment</li>
+        </ol>
+      )}
       {resumeOrder && (
         <p className="store-state" role="status">
           This order is still waiting for payment. Your items and stock are
@@ -803,23 +815,22 @@ export default function StoreCartPage() {
         >
           <div className="store-shipping-address__header">
             <h3 className="store-shipping-address__title">Shipping Information</h3>
-            <p className="store-shipping-address__subtitle">Enter your delivery details to calculate shipping costs</p>
+            <p className="store-shipping-address__subtitle">Step 2 — Enter the exact delivery address, then check available shipping options.</p>
           </div>
           <div className="store-shipping-address__grid">
             {[
               ['first_name', 'First name'], ['last_name', 'Last name'],
               ['email', 'Email'], ['phone', 'Phone number'],
-              ['address1', 'Address line 1'], ['address2', 'Apartment, suite, etc. (optional)'],
-              // Country comes before the state/province so switching it clears
-              // the region *before* the shopper picks one, not after.
-              ['city', 'City'], ['country', 'Country'],
+              ['country', 'Country'], ['city', 'City'],
               ['region', 'State / Province / Region'], ['zip', 'Postal / ZIP code'],
+              ['address1', 'Address line 1'], ['address2', 'Apartment, suite, etc. (optional)'],
             ].map(([name, label]) => (
               <label key={name} className="store-shipping-address__field">
                 <span className="store-shipping-address__label">
                   {label}
                   {(!label.includes('optional')
-                    && (name !== 'region' || ['US', 'CA', 'AU'].includes(shippingAddress.country))) && (
+                    && (name !== 'region'
+                      || (destinations.find((country) => country.code === shippingAddress.country)?.regions || []).length > 0)) && (
                     <span style={{ color: '#dc2626', marginLeft: '4px' }}>*</span>
                   )}
                 </span>
@@ -856,7 +867,7 @@ export default function StoreCartPage() {
                       autoComplete="address-level1"
                       value={shippingAddress.region}
                       onChange={onShippingAddressChange}
-                      required={['US', 'CA', 'AU'].includes(shippingAddress.country)}
+                      required={(destinations.find((country) => country.code === shippingAddress.country)?.regions || []).length > 0}
                       style={shippingFieldErrors.region ? { borderColor: '#dc2626', boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)' } : {}}
                     >
                       <option value="">Select state / province</option>
@@ -871,7 +882,7 @@ export default function StoreCartPage() {
                       autoComplete="address-level1"
                       value={shippingAddress.region}
                       onChange={onShippingAddressChange}
-                      required={['US', 'CA', 'AU'].includes(shippingAddress.country)}
+                      required={(destinations.find((country) => country.code === shippingAddress.country)?.regions || []).length > 0}
                       placeholder="State / Province / Region (if applicable)"
                       style={shippingFieldErrors.region ? { borderColor: '#dc2626', boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.08)' } : {}}
                     />
@@ -897,12 +908,36 @@ export default function StoreCartPage() {
               </label>
             ))}
           </div>
-          {shippingAddress.country !== 'US' && (
+          {shippingAddress.country && (
+            (() => {
+              const countryEntry = destinations.find((country) => country.code === shippingAddress.country);
+              const notice = countryEntry?.tax_notice
+                ? {
+                    title: countryEntry.tax_notice.title,
+                    text: countryEntry.tax_notice.text,
+                    source: countryEntry.tax_notice.source,
+                  }
+                : getShippingTaxNotice(
+                    shippingAddress.country,
+                    countryEntry?.name || shippingAddress.country,
+                  );
+              if (!notice) return null;
+              return (
             <p className="store-shipping-tax-note" role="note">
-              Customs may charge import duties, VAT/GST, or other local taxes separately.
-              These charges are not included in this shipping quote; check your local rules
-              before ordering.
+              <strong>{notice.title}: </strong>
+              {notice.text}
+              {notice.source && (
+                <>
+                  {' '}
+                  <a href={notice.source} target="_blank" rel="noopener noreferrer">
+                    Official customs guidance
+                  </a>
+                  .
+                </>
+              )}
             </p>
+              );
+            })()
           )}
           {destinationsLoading && (
             <p className="store-shipping-profile-note" role="status">
@@ -922,11 +957,11 @@ export default function StoreCartPage() {
             </p>
           )}
           <button type="button" className="store-btn store-shipping-address__submit" onClick={onQuoteShipping} disabled={shippingBusy || destinationsLoading || !hasShippingDestinations}>
-            {shippingBusy ? 'Checking shipping…' : 'Calculate shipping options'}
+            {shippingBusy ? 'Checking shipping…' : 'Calculate & choose shipping'}
           </button>
           {shippingQuote?.status === 'ELIGIBLE' && shippingQuote.shipping_methods?.length > 0 && (
             <div className="store-shipping-methods" role="group" aria-label="Shipping method">
-              <p className="store-shipping-methods__title">Select shipping method</p>
+              <p className="store-shipping-methods__title">Step 3 — Select shipping method</p>
               {shippingQuote.shipping_methods.map((method) => (
                 <label key={method.id} className="store-shipping-methods__option">
                   <input type="radio" name="shipping_method" value={method.id}

@@ -19,6 +19,15 @@ vi.mock('./storeService', () => ({
     updateShippingAddress: (...args) => updateShippingAddress(...args),
     cancelOrder: (...args) => cancelOrder(...args),
     shippingDestinations: () => Promise.resolve({ data: { countries: [] } }),
+    defaultShippingDestinations: () => Promise.resolve({
+      data: { countries: [
+        { code: 'HT', name: 'Haiti', regions: [] },
+        { code: 'DO', name: 'Dominican Republic', regions: [] },
+        { code: 'US', name: 'United States', regions: [] },
+        { code: 'CA', name: 'Canada', regions: [] },
+        { code: 'AU', name: 'Australia', regions: [] },
+      ] },
+    }),
   },
 }));
 

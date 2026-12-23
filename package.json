@@ -53,6 +53,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "jsdom": "^30.0.1",
+    "lru-cache": "^11.6.6",
     "terser": "^5.51.4",
     "vite": "^6.4.6",
     "vitest": "^4.1.10"

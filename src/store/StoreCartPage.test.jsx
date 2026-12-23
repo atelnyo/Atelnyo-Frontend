@@ -250,9 +250,9 @@ describe('StoreCartPage checkout preparation', () => {
     fireEvent.change(screen.getByLabelText(/^State \/ Province \/ Region/), { target: { value: 'CA' } });
     fireEvent.change(screen.getByLabelText(/^Postal \/ ZIP code/), { target: { value: '94612' } });
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Calculate shipping options' }).disabled).toBe(false);
+      expect(screen.getByRole('button', { name: 'Calculate & choose shipping' }).disabled).toBe(false);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Calculate shipping options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate & choose shipping' }));
     await waitFor(() => expect(screen.getByRole('radio', { name: /Standard/ })).toBeTruthy());
     // Each method shows the delivery window beside its price (and the
     // selected-method summary repeats it).
@@ -278,12 +278,13 @@ describe('StoreCartPage checkout preparation', () => {
     await waitFor(() => expect(screen.getByText('Your cart is empty')).toBeTruthy());
   });
 
-  it('shows profile-supported countries with an international tax and customs caution', async () => {
+  it('shows a country-specific international customs caution', async () => {
     getProduct.mockResolvedValue({ data: {
       title: 'Print', price: '20.00', kind: 'physical', printify_product_id: 'p1',
     } });
     renderCart();
     await waitFor(() => expect(screen.getByText('Print')).toBeTruthy());
+    expect(screen.getByRole('list', { name: 'Checkout progress' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continue to shipping address' }));
 
     const country = screen.getByLabelText(/^Country/);
@@ -293,7 +294,8 @@ describe('StoreCartPage checkout preparation', () => {
     });
     fireEvent.change(country, { target: { value: 'MX' } });
 
-    expect(screen.getByText(/Customs may charge import duties, VAT\/GST/)).toBeTruthy();
+    expect(screen.getByText(/Mexico.*international delivery/i)).toBeTruthy();
+    expect(screen.getByText(/Mexican customs may assess VAT \(IVA\)/i)).toBeTruthy();
     expect(screen.getByLabelText(/^State \/ Province \/ Region/).tagName).toBe('SELECT');
     expect(screen.getByRole('option', { name: 'AGU — Aguascalientes' })).toBeTruthy();
   });
